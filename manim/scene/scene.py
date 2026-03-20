@@ -1394,7 +1394,7 @@ class Scene:
         self,
         duration: float = DEFAULT_WAIT_TIME,
         stop_condition: Callable[[], bool] | None = None,
-        frozen_frame: bool | None = None,
+        frozen_frame: bool = True,
     ) -> None:
         """Plays a "no operation" animation.
 

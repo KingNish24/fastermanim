@@ -224,7 +224,7 @@ QUALITIES: dict[str, QualityDict] = {
         "flag": "h",
         "pixel_height": 1080,
         "pixel_width": 1920,
-        "frame_rate": 60,
+        "frame_rate": 30,
     },
     "medium_quality": {
         "flag": "m",

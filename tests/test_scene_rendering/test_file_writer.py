@@ -1,13 +1,14 @@
 import sys
 from fractions import Fraction
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import av
 import numpy as np
 import pytest
 
 from manim import DR, Circle, Create, Scene, Star, tempconfig
-from manim.scene.scene_file_writer import to_av_frame_rate
+from manim.scene.scene_file_writer import SceneFileWriter, to_av_frame_rate
 from manim.utils.commands import capture, get_video_metadata
 
 
@@ -163,3 +164,24 @@ def test_frame_rates():
     assert to_av_frame_rate(23.976) == Fraction(24 * 1000, 1001)
     assert to_av_frame_rate(23.98) == Fraction(24 * 1000, 1001)
     assert to_av_frame_rate(59.94) == Fraction(60 * 1000, 1001)
+
+
+def test_faster_mode_uses_veryfast_x264_preset(config, tmp_path):
+    config.media_dir = tmp_path
+    config.faster = True
+    config.format = "mp4"
+
+    fake_stream = Mock()
+    fake_container = Mock()
+    fake_container.add_stream.return_value = fake_stream
+
+    with (
+        patch("manim.scene.scene_file_writer.av.open", return_value=fake_container),
+        patch("manim.scene.scene_file_writer.Thread") as mock_thread,
+    ):
+        writer = SceneFileWriter(Mock(), "PresetScene")
+        writer.open_video_stream(tmp_path / "preset.mp4")
+
+    options = fake_container.add_stream.call_args.kwargs["options"]
+    assert options["preset"] == "veryfast"
+    mock_thread.return_value.start.assert_called_once()

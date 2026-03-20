@@ -564,6 +564,12 @@ class SceneFileWriter:
         self.open_video_stream(self.movie_file_path)
         self._direct_movie_stream_is_open = True
 
+    def get_encoder_preset(self, codec_name: str) -> str | None:
+        """Return the encoder preset to use for the given codec."""
+        if codec_name == "libx264" and config.faster:
+            return "veryfast"
+        return None
+
     def open_video_stream(self, file_path: StrPath) -> None:
         """Open a container holding a video stream."""
         self.active_video_file_path = file_path
@@ -586,6 +592,10 @@ class SceneFileWriter:
         elif config.transparent:
             partial_movie_file_codec = "qtrle"
             partial_movie_file_pix_fmt = "argb"
+
+        encoder_preset = self.get_encoder_preset(partial_movie_file_codec)
+        if encoder_preset is not None:
+            av_options["preset"] = encoder_preset
 
         video_container = av.open(file_path, mode="w")
         stream = video_container.add_stream(

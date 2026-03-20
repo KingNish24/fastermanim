@@ -591,7 +591,7 @@ class Wait(Animation):
         self,
         run_time: float = 1,
         stop_condition: Callable[[], bool] | None = None,
-        frozen_frame: bool | None = None,
+        frozen_frame: bool = True,
         rate_func: Callable[[float], float] = linear,
         **kwargs,
     ):
