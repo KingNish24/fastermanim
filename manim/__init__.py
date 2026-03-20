@@ -113,5 +113,3 @@ else:
     ipy = get_ipython()
     if ipy is not None:
         ipy.register_magics(ManimMagic)
-
-from .plugins import *

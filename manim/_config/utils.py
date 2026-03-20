@@ -289,7 +289,6 @@ class ManimConfig(MutableMapping):
         "partial_movie_dir",
         "pixel_height",
         "pixel_width",
-        "plugins",
         "preview",
         "progress_bar",
         "preprocess",
@@ -637,11 +636,6 @@ class ManimConfig(MutableMapping):
             map(int, re.split(r"[;,\-]", parser["CLI"]["gui_location"])),
         )
         self.gui_location = gui_location
-
-        # plugins
-        plugins = parser["CLI"].get("plugins", fallback="", raw=True)
-        plugins = [] if plugins == "" else plugins.split(",")
-        self.plugins = plugins
         # the next two must be set AFTER digesting pixel_width and pixel_height
         self["frame_height"] = parser["CLI"].getfloat("frame_height", 8.0)
         width = parser["CLI"].getfloat("frame_width", None)
@@ -1649,15 +1643,6 @@ class ManimConfig(MutableMapping):
                 self._d["tex_template_file"] = Path(val)
         else:
             self._d["tex_template_file"] = val  # actually set the falsy value
-
-    @property
-    def plugins(self) -> list[str]:
-        """List of plugins to enable."""
-        return self._d["plugins"]
-
-    @plugins.setter
-    def plugins(self, value: list[str]):
-        self._d["plugins"] = value
 
     @property
     def seed(self) -> int | None:

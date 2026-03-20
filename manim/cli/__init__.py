@@ -12,6 +12,5 @@ Available commands
    cfg
    checkhealth
    init
-   plugins
    render
 """

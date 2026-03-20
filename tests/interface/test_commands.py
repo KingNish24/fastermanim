@@ -49,26 +49,6 @@ Made with <3 by Manim Community developers.
     assert dedent(expected_output) == result.output
 
 
-def test_manim_plugins_subcommand():
-    command = ["plugins"]
-    runner = CliRunner()
-    result = runner.invoke(main, command, prog_name="manim")
-    expected_output = f"""\
-Manim Community v{__version__}
-
-Usage: manim plugins [OPTIONS]
-
-  Manages Manim plugins.
-
-Options:
-  -l, --list  List available plugins.
-  --help      Show this message and exit.
-
-Made with <3 by Manim Community developers.
-"""
-    assert dedent(expected_output) == result.output
-
-
 def test_manim_checkhealth_subcommand():
     command = ["checkhealth"]
     runner = CliRunner()
