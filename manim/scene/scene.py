@@ -187,6 +187,7 @@ def _make_unified_tqdm_progress(
             desc="Rendering",
             leave=config["progress_bar"] == "leave",
             ascii=True if platform.system() == "Windows" else None,
+            smoothing=0.05,
         )
     elif (
         _UNIFIED_TQDM_TOTAL_PRESET is None
@@ -221,6 +222,7 @@ def _set_unified_tqdm_total(total_frames: int, description: str = "Rendering") -
         desc="Rendering",
         leave=config["progress_bar"] == "leave",
         ascii=True if platform.system() == "Windows" else None,
+        smoothing=0.05,
     )
 
 
@@ -1130,6 +1132,7 @@ class Scene:
             total=n_iterations,
             leave=config["progress_bar"] == "leave",
             ascii=True if platform.system() == "Windows" else None,
+            smoothing=0.05,
         )
 
     @classmethod
