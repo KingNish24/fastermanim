@@ -1291,10 +1291,10 @@ class Scene:
             for svg_path in svg_jobs
         ]
         tasks.extend((path_preprocessor, ()) for path_preprocessor in path_jobs)
+        if has_audio:
+            tasks.append((self.renderer.file_writer.warmup_sound_cache, ()))
 
         if not tasks:
-            if has_audio:
-                self.renderer.file_writer.warmup_sound_cache()
             return
 
         async def run_preprocess_jobs() -> None:
@@ -1319,9 +1319,6 @@ class Scene:
 
         if not config["no_latex_cleanup"]:
             delete_nonsvg_files()
-
-        if has_audio:
-            self.renderer.file_writer.warmup_sound_cache()
 
     def play(
         self,

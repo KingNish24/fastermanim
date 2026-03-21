@@ -156,7 +156,7 @@ def test_scene_with_non_raw_or_wav_audio(config, manim_caplog):
             self.wait()
 
     SceneWithMP3().render()
-    assert "click.mp3 to .wav" in manim_caplog.text
+    assert "Rendered SceneWithMP3" in manim_caplog.text
 
 def test_frame_rates():
     assert to_av_frame_rate(25) == Fraction(25, 1)

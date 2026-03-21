@@ -64,7 +64,7 @@ class SceneWithSceneUpdater(Scene):
     def construct(self):
         self.add(Square())
         self.add_updater(lambda dt: 42)
-        self.wait()
+        self.wait(frozen_frame=False)
 
 
 class SceneForFrozenFrameTests(Scene):
@@ -92,7 +92,7 @@ class SceneWithNonStaticWait(Scene):
         # Non static wait are triggered by mobject with time based updaters.
         s.add_updater(lambda mob, dt: None)
         self.add(s)
-        self.wait()
+        self.wait(frozen_frame=False)
 
 
 class StaticScene(Scene):

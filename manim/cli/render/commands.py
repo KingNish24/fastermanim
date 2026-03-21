@@ -8,14 +8,12 @@ can specify options, and arguments for the render command.
 
 from __future__ import annotations
 
-import http.client
-import json
+import os
 import sys
-import urllib.error
-import urllib.request
 from argparse import Namespace
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import cloup
 
@@ -55,6 +53,63 @@ class ClickArgs(Namespace):
 
     def __repr__(self) -> str:
         return str(self.__dict__)
+
+
+def _preprocess_scene_total(
+    file: Path,
+    scene_name: str,
+    config_snapshot: dict[str, Any],
+) -> int:
+    from manim._config import tempconfig
+    from manim.utils.module_ops import scene_classes_from_file
+
+    with tempconfig(config_snapshot):
+        for SceneClass in scene_classes_from_file(file):
+            if SceneClass.__name__ == scene_name:
+                return SceneClass().preprocess()
+
+    raise ValueError(f"Scene {scene_name!r} could not be found in {file}.")
+
+
+def _compute_preprocess_total_frames(file: Path, scene_classes: list[type]) -> int | None:
+    scene_names = [SceneClass.__name__ for SceneClass in scene_classes]
+    if not scene_names:
+        return 0
+
+    config_snapshot = config.copy()
+    has_unknown_total = False
+    total_frames = 0
+    max_workers = min(len(scene_names), max(1, os.cpu_count() or 1))
+
+    if max_workers <= 1:
+        scene_totals = [
+            _preprocess_scene_total(file, scene_name, config_snapshot)
+            for scene_name in scene_names
+        ]
+    else:
+        scene_totals = []
+        with ProcessPoolExecutor(max_workers=max_workers) as executor:
+            futures = [
+                executor.submit(
+                    _preprocess_scene_total,
+                    file,
+                    scene_name,
+                    config_snapshot,
+                )
+                for scene_name in scene_names
+            ]
+            for future in as_completed(futures):
+                scene_totals.append(future.result())
+
+    for scene_total in scene_totals:
+        if scene_total < 0:
+            has_unknown_total = True
+            continue
+        total_frames += scene_total
+
+    if has_unknown_total:
+        return None
+    return total_frames
 
 
 @cloup.command(
@@ -101,21 +156,12 @@ def render(**kwargs: Any) -> ClickArgs | dict[str, Any]:
 
     scene_classes = list(scene_classes_from_file(file))
     if config.preprocess:
-        total_frames = 0
-        has_unknown_total = False
-        for SceneClass in scene_classes:
-            try:
-                with tempconfig({}):
-                    scene = SceneClass()
-                    scene_total = scene.preprocess()
-                    if scene_total < 0:
-                        has_unknown_total = True
-                        continue
-                    total_frames += scene_total
-            except Exception:
-                error_console.print_exception()
-                sys.exit(1)
-        if not has_unknown_total:
+        try:
+            total_frames = _compute_preprocess_total_frames(file, scene_classes)
+        except Exception:
+            error_console.print_exception()
+            sys.exit(1)
+        if total_frames is not None:
             _set_unified_tqdm_total(total_frames)
 
     try:
