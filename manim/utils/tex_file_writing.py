@@ -58,7 +58,7 @@ def get_tex_file_path(
     output = _get_tex_output(expression, environment, tex_template)
     tex_dir = config.get_dir("tex_dir")
     if not tex_dir.exists():
-        tex_dir.mkdir()
+        tex_dir.mkdir(parents=True, exist_ok=True)
     return tex_dir / (tex_hash(output) + ".tex")
 
 
@@ -144,7 +144,7 @@ def generate_tex_file(
 
     tex_dir = config.get_dir("tex_dir")
     if not tex_dir.exists():
-        tex_dir.mkdir()
+        tex_dir.mkdir(parents=True, exist_ok=True)
 
     result = tex_dir / (tex_hash(output) + ".tex")
     if not result.exists():
@@ -314,10 +314,21 @@ def delete_nonsvg_files(additional_endings: Iterable[str] = ()) -> None:
         Additional endings to whitelist
     """
     tex_dir = config.get_dir("tex_dir")
+
+    if not tex_dir.exists():
+        return
+
+    if not tex_dir.is_dir():
+        logger.warning(
+            "Skipping LaTeX clean-up because tex_dir=%r is not a directory.",
+            tex_dir,
+        )
+        return
+
     file_suffix_whitelist = {".svg", ".tex", *additional_endings}
 
     for f in tex_dir.iterdir():
-        if f.suffix not in file_suffix_whitelist:
+        if f.is_file() and f.suffix not in file_suffix_whitelist:
             f.unlink()
 
 
