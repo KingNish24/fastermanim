@@ -5,7 +5,6 @@ from __future__ import annotations
 __all__ = [
     "CoordinateSystem",
     "Axes",
-    "ThreeDAxes",
     "NumberPlane",
     "PolarPlane",
     "ComplexPlane",
@@ -28,7 +27,6 @@ from manim.mobject.graphing.number_line import NumberLine
 from manim.mobject.graphing.scale import LinearBase
 from manim.mobject.mobject import Mobject
 from manim.mobject.text.tex_mobject import MathTex
-from manim.mobject.three_d.three_dimensions import Surface
 from manim.mobject.types.vectorized_mobject import (
     VDict,
     VectorizedPoint,
@@ -402,13 +400,13 @@ class CoordinateSystem:
         --------
         .. code-block:: python
 
-            ax = ThreeDAxes()
-            x_labels = range(-4, 5)
-            z_labels = range(-4, 4, 2)
+            ax = Axes(x_range=[0, 7], y_range=[0, 5])
+            x_labels = list(range(1, 8))
+            y_labels = list(range(0, 6))
             ax.add_coordinates(
-                x_labels, None, z_labels
-            )  # default y labels, custom x & z labels
-            ax.add_coordinates(x_labels)  # only x labels
+                x_labels, y_labels
+            )  # custom x & y labels
+            ax.add_coordinates()  # default labels
 
         You can also specifically control the position and value of the labels using a dict.
 
@@ -926,83 +924,6 @@ class CoordinateSystem:
         )
         graph.underlying_function = r_func
         return graph
-
-    def plot_surface(
-        self,
-        function: Callable[[float], float],
-        u_range: Sequence[float] | None = None,
-        v_range: Sequence[float] | None = None,
-        colorscale: (
-            Sequence[ParsableManimColor]
-            | Sequence[tuple[ParsableManimColor, float]]
-            | None
-        ) = None,
-        colorscale_axis: int = 2,
-        **kwargs: Any,
-    ) -> Surface:
-        """Generates a surface based on a function.
-
-        Parameters
-        ----------
-        function
-            The function used to construct the :class:`~.Surface`.
-        u_range
-            The range of the ``u`` variable: ``(u_min, u_max)``.
-        v_range
-            The range of the ``v`` variable: ``(v_min, v_max)``.
-        colorscale
-            Colors of the surface. Passing a list of colors will color the surface by z-value.
-            Passing a list of tuples in the form ``(color, pivot)`` allows user-defined pivots
-            where the color transitions.
-        colorscale_axis
-            Defines the axis on which the colorscale is applied (0 = x, 1 = y, 2 = z), default
-            is z-axis (2).
-        kwargs
-            Additional parameters to be passed to :class:`~.Surface`.
-
-        Returns
-        -------
-        :class:`~.Surface`
-            The plotted surface.
-
-        Examples
-        --------
-        .. manim:: PlotSurfaceExample
-            :save_last_frame:
-
-            class PlotSurfaceExample(ThreeDScene):
-                def construct(self):
-                    resolution_fa = 16
-                    self.set_camera_orientation(phi=75 * DEGREES, theta=-60 * DEGREES)
-                    axes = ThreeDAxes(x_range=(-3, 3, 1), y_range=(-3, 3, 1), z_range=(-5, 5, 1))
-                    def param_trig(u, v):
-                        x = u
-                        y = v
-                        z = 2 * np.sin(x) + 2 * np.cos(y)
-                        return z
-                    trig_plane = axes.plot_surface(
-                        param_trig,
-                        resolution=(resolution_fa, resolution_fa),
-                        u_range = (-3, 3),
-                        v_range = (-3, 3),
-                        colorscale = [BLUE, GREEN, YELLOW, ORANGE, RED],
-                        )
-                    self.add(axes, trig_plane)
-        """
-        surface = Surface(
-            lambda u, v: self.c2p(u, v, function(u, v)),
-            u_range=u_range,
-            v_range=v_range,
-            **kwargs,
-        )
-        if colorscale:
-            surface.set_fill_by_value(
-                axes=self.copy(),
-                colorscale=colorscale,
-                axis=colorscale_axis,
-            )
-
-        return surface
 
     def input_to_graph_point(
         self,
@@ -2380,286 +2301,6 @@ class Axes(VGroup, CoordinateSystem):
             return axis_range[1]
         else:
             return 0
-
-
-class ThreeDAxes(Axes):
-    """A 3-dimensional set of axes.
-
-    Parameters
-    ----------
-    x_range
-        The ``[x_min, x_max, x_step]`` values of the x-axis.
-    y_range
-        The ``[y_min, y_max, y_step]`` values of the y-axis.
-    z_range
-        The ``[z_min, z_max, z_step]`` values of the z-axis.
-    x_length
-        The length of the x-axis.
-    y_length
-        The length of the y-axis.
-    z_length
-        The length of the z-axis.
-    z_axis_config
-        Arguments to be passed to :class:`~.NumberLine` that influence the z-axis.
-    z_normal
-        The direction of the normal.
-    num_axis_pieces
-        The number of pieces used to construct the axes.
-    light_source
-        The direction of the light source.
-    depth
-        Currently non-functional.
-    gloss
-        Currently non-functional.
-    kwargs
-        Additional arguments to be passed to :class:`Axes`.
-    """
-
-    def __init__(
-        self,
-        x_range: Sequence[float] | None = (-6, 6, 1),
-        y_range: Sequence[float] | None = (-5, 5, 1),
-        z_range: Sequence[float] | None = (-4, 4, 1),
-        x_length: float | None = config.frame_height + 2.5,
-        y_length: float | None = config.frame_height + 2.5,
-        z_length: float | None = config.frame_height - 1.5,
-        z_axis_config: dict[str, Any] | None = None,
-        z_normal: Vector3DLike = DOWN,
-        num_axis_pieces: int = 20,
-        light_source: Point3DLike = 9 * DOWN + 7 * LEFT + 10 * OUT,
-        # opengl stuff (?)
-        depth: Any = None,
-        gloss: float = 0.5,
-        **kwargs: dict[str, Any],
-    ):
-        super().__init__(
-            x_range=x_range,
-            x_length=x_length,
-            y_range=y_range,
-            y_length=y_length,
-            **kwargs,
-        )
-
-        self.z_range = z_range
-        self.z_length = z_length
-
-        self.z_axis_config: dict[str, Any] = {}
-        self._update_default_configs((self.z_axis_config,), (z_axis_config,))
-        self.z_axis_config = merge_dicts_recursively(
-            self.axis_config,
-            self.z_axis_config,
-        )
-
-        self.z_normal = z_normal
-        self.num_axis_pieces = num_axis_pieces
-
-        self.light_source = np.array(light_source)
-
-        self.dimension = 3
-
-        if self.z_axis_config.get("scaling") is None or isinstance(
-            self.z_axis_config.get("scaling"), LinearBase
-        ):
-            self.z_axis_config["exclude_origin_tick"] = True
-        else:
-            self.z_axis_config["exclude_origin_tick"] = False
-
-        z_axis = self._create_axis(self.z_range, self.z_axis_config, self.z_length)
-
-        # [ax.x_min, ax.x_max] used to account for LogBase() scaling
-        # where ax.x_range[0] != ax.x_min
-        z_origin = self._origin_shift([z_axis.x_min, z_axis.x_max])
-
-        z_axis.rotate_about_number(z_origin, -PI / 2, UP)
-        z_axis.rotate_about_number(z_origin, angle_of_vector(self.z_normal))
-        z_axis.shift(-z_axis.number_to_point(z_origin))
-        z_axis.shift(
-            self.x_axis.number_to_point(
-                self._origin_shift([self.x_axis.x_min, self.x_axis.x_max]),
-            ),
-        )
-
-        self.axes.add(z_axis)
-        self.add(z_axis)
-        self.z_axis = z_axis
-
-        self._add_3d_pieces()
-        self._set_axis_shading()
-
-    def _add_3d_pieces(self) -> None:
-        for axis in self.axes:
-            axis.pieces = VGroup(*axis.get_pieces(self.num_axis_pieces))
-            axis.add(axis.pieces)
-            axis.set_stroke(width=0, family=False)
-            axis.set_shade_in_3d(True)
-
-    def _set_axis_shading(self) -> None:
-        def make_func(axis):
-            vect = self.light_source
-            return lambda: (
-                axis.get_edge_center(-vect),
-                axis.get_edge_center(vect),
-            )
-
-        for axis in self:
-            for submob in axis.family_members_with_points():
-                submob.get_gradient_start_and_end_points = make_func(axis)
-                submob.get_unit_normal = lambda a: np.ones(3)
-                submob.set_sheen(0.2)
-
-    def get_y_axis_label(
-        self,
-        label: float | str | VMobject,
-        edge: Vector3DLike = UR,
-        direction: Vector3DLike = UR,
-        buff: float = SMALL_BUFF,
-        rotation: float = PI / 2,
-        rotation_axis: Vector3DLike = OUT,
-        **kwargs: dict[str, Any],
-    ) -> Mobject:
-        """Generate a y-axis label.
-
-        Parameters
-        ----------
-        label
-            The label. Defaults to :class:`~.MathTex` for ``str`` and ``float`` inputs.
-        edge
-            The edge of the y-axis to which the label will be added, by default ``UR``.
-        direction
-            Allows for further positioning of the label from an edge, by default ``UR``.
-        buff
-            The distance of the label from the line, by default ``SMALL_BUFF``.
-        rotation
-            The angle at which to rotate the label, by default ``PI/2``.
-        rotation_axis
-            The axis about which to rotate the label, by default ``OUT``.
-
-        Returns
-        -------
-        :class:`~.Mobject`
-            The positioned label.
-
-        Examples
-        --------
-        .. manim:: GetYAxisLabelExample
-            :save_last_frame:
-
-            class GetYAxisLabelExample(ThreeDScene):
-                def construct(self):
-                    ax = ThreeDAxes()
-                    lab = ax.get_y_axis_label(Tex("$y$-label"))
-                    self.set_camera_orientation(phi=2*PI/5, theta=PI/5)
-                    self.add(ax, lab)
-        """
-        positioned_label = self._get_axis_label(
-            label, self.get_y_axis(), edge, direction, buff=buff, **kwargs
-        )
-        positioned_label.rotate(rotation, axis=rotation_axis)
-        return positioned_label
-
-    def get_z_axis_label(
-        self,
-        label: float | str | VMobject,
-        edge: Vector3DLike = OUT,
-        direction: Vector3DLike = RIGHT,
-        buff: float = SMALL_BUFF,
-        rotation: float = PI / 2,
-        rotation_axis: Vector3DLike = RIGHT,
-        **kwargs: Any,
-    ) -> Mobject:
-        """Generate a z-axis label.
-
-        Parameters
-        ----------
-        label
-            The label. Defaults to :class:`~.MathTex` for ``str`` and ``float`` inputs.
-        edge
-            The edge of the z-axis to which the label will be added, by default ``OUT``.
-        direction
-            Allows for further positioning of the label from an edge, by default ``RIGHT``.
-        buff
-            The distance of the label from the line, by default ``SMALL_BUFF``.
-        rotation
-            The angle at which to rotate the label, by default ``PI/2``.
-        rotation_axis
-            The axis about which to rotate the label, by default ``RIGHT``.
-
-        Returns
-        -------
-        :class:`~.Mobject`
-            The positioned label.
-
-        Examples
-        --------
-        .. manim:: GetZAxisLabelExample
-            :save_last_frame:
-
-            class GetZAxisLabelExample(ThreeDScene):
-                def construct(self):
-                    ax = ThreeDAxes()
-                    lab = ax.get_z_axis_label(Tex("$z$-label"))
-                    self.set_camera_orientation(phi=2*PI/5, theta=PI/5)
-                    self.add(ax, lab)
-        """
-        positioned_label = self._get_axis_label(
-            label, self.get_z_axis(), edge, direction, buff=buff, **kwargs
-        )
-        positioned_label.rotate(rotation, axis=rotation_axis)
-        return positioned_label
-
-    def get_axis_labels(
-        self,
-        x_label: float | str | VMobject = "x",
-        y_label: float | str | VMobject = "y",
-        z_label: float | str | VMobject = "z",
-    ) -> VGroup:
-        """Defines labels for the x_axis and y_axis of the graph.
-
-        For increased control over the position of the labels,
-        use :meth:`~.CoordinateSystem.get_x_axis_label`,
-        :meth:`~.ThreeDAxes.get_y_axis_label`, and
-        :meth:`~.ThreeDAxes.get_z_axis_label`.
-
-        Parameters
-        ----------
-        x_label
-            The label for the x_axis. Defaults to :class:`~.MathTex` for ``str`` and ``float`` inputs.
-        y_label
-            The label for the y_axis. Defaults to :class:`~.MathTex` for ``str`` and ``float`` inputs.
-        z_label
-            The label for the z_axis. Defaults to :class:`~.MathTex` for ``str`` and ``float`` inputs.
-
-        Returns
-        -------
-        :class:`~.VGroup`
-            A :class:`~.VGroup` of the labels for the x_axis, y_axis, and z_axis.
-
-
-        .. seealso::
-            :meth:`~.CoordinateSystem.get_x_axis_label`
-            :meth:`~.ThreeDAxes.get_y_axis_label`
-            :meth:`~.ThreeDAxes.get_z_axis_label`
-
-        Examples
-        --------
-        .. manim:: GetAxisLabelsExample
-            :save_last_frame:
-
-            class GetAxisLabelsExample(ThreeDScene):
-                def construct(self):
-                    self.set_camera_orientation(phi=2*PI/5, theta=PI/5)
-                    axes = ThreeDAxes()
-                    labels = axes.get_axis_labels(
-                        Text("x-axis").scale(0.7), Text("y-axis").scale(0.45), Text("z-axis").scale(0.45)
-                    )
-                    self.add(axes, labels)
-        """
-        self.axis_labels = VGroup(
-            self.get_x_axis_label(x_label),
-            self.get_y_axis_label(y_label),
-            self.get_z_axis_label(z_label),
-        )
-        return self.axis_labels
 
 
 class NumberPlane(Axes):

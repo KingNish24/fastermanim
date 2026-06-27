@@ -1,6 +1,6 @@
 [project]
 name = "manim"
-version = "0.19.2"
+version = "0.19.3"
 description = "Animation engine for explanatory math videos."
 authors = [
   {name = "The Manim Community Developers", email = "contact@manim.community"},
@@ -38,8 +38,6 @@ dependencies = [
     "pydub>=0.22.0",
     "pygments>=2.17",
     "rich>=12.0.0",
-    "scipy>=1.13.0",
-    "scipy>=1.15.0 ; python_full_version >= '3.13'",
     "skia-pathops>=0.9.0",
     "srt>=3.0.0",
     "svgelements>=1.9.0",

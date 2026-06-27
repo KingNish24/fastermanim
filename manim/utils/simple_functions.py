@@ -15,7 +15,7 @@ from functools import lru_cache
 from typing import Any, Protocol, TypeVar
 
 import numpy as np
-from scipy import special
+import math
 
 
 def binary_search(
@@ -87,9 +87,8 @@ def choose(n: int, k: int) -> int:
     References
     ----------
     - https://en.wikipedia.org/wiki/Combination
-    - https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.comb.html
     """
-    value: int = special.comb(n, k, exact=True)
+    value: int = math.comb(n, k)
     return value
 
 

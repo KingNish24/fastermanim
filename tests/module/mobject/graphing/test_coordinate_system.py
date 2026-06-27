@@ -16,7 +16,6 @@ from manim import (
     Dot,
     NumberPlane,
     PolarPlane,
-    ThreeDAxes,
     config,
     tempconfig,
 )
@@ -51,7 +50,6 @@ def test_dimension():
     assert NumberPlane().dimension == 2
     assert PolarPlane().dimension == 2
     assert ComplexPlane().dimension == 2
-    assert ThreeDAxes().dimension == 3
 
 
 def test_abstract_base_class():

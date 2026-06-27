@@ -16,7 +16,6 @@ import cairo
 import numpy as np
 import numpy.typing as npt
 from PIL import Image
-from scipy.spatial.distance import pdist
 
 from manim.type_aliases import (
     FloatRGBA_Array,
@@ -1016,8 +1015,8 @@ class Camera:
         sub_image = Image.fromarray(image_mobject.get_pixel_array(), mode="RGBA")
 
         # Reshape
-        pixel_width = max(int(pdist([ul_coords, ur_coords]).item()), 1)
-        pixel_height = max(int(pdist([ul_coords, dl_coords]).item()), 1)
+        pixel_width = max(int(np.linalg.norm(ur_coords - ul_coords)), 1)
+        pixel_height = max(int(np.linalg.norm(dl_coords - ul_coords)), 1)
         sub_image = sub_image.resize(
             (pixel_width, pixel_height),
             resample=image_mobject.resampling_algorithm,
@@ -1119,8 +1118,8 @@ class Camera:
     ) -> Point3D_Array:  # TODO: Write more detailed docstrings for this method.
         # NOTE: There seems to be an unused argument `mobject`.
 
-        # Subclasses (like ThreeDCamera) may want to
-        # adjust points further before they're shown
+        # Subclasses may want to adjust points further
+        # before they're shown
         if not np.all(np.isfinite(points)):
             # TODO, print some kind of warning about
             # mobject having invalid points?

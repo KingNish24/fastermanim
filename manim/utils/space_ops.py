@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from mapbox_earcut import triangulate_float32 as earcut
-from scipy.spatial.transform import Rotation
-
 from manim.constants import DOWN, OUT, PI, RIGHT, TAU, UP
 from manim.utils.iterables import adjacent_pairs
 
@@ -258,9 +256,18 @@ def rotation_matrix(
     homogeneous: bool = False,
 ) -> np.ndarray:
     """Rotation in R^3 about a specified axis of rotation."""
-    inhomogeneous_rotation_matrix = Rotation.from_rotvec(
-        angle * normalize(axis)
-    ).as_matrix()
+    axis = normalize(axis)
+    c = np.cos(angle)
+    s = np.sin(angle)
+    kx, ky, kz = axis
+    K = np.array([
+        [0, -kz, ky],
+        [kz, 0, -kx],
+        [-ky, kx, 0],
+    ])
+    inhomogeneous_rotation_matrix = (
+        np.eye(3) + s * K + (1 - c) * (K @ K)
+    )
     if not homogeneous:
         return inhomogeneous_rotation_matrix
     else:

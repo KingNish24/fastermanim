@@ -62,23 +62,6 @@ class ParametricFunction(VMobject):
                 func = ParametricFunction(self.func, t_range = (0, TAU), fill_opacity=0).set_color(RED)
                 self.add(func.scale(3))
 
-    .. manim:: ThreeDParametricSpring
-        :save_last_frame:
-
-        class ThreeDParametricSpring(ThreeDScene):
-            def construct(self):
-                curve1 = ParametricFunction(
-                    lambda u: (
-                        1.2 * np.cos(u),
-                        1.2 * np.sin(u),
-                        u * 0.05
-                    ), color=RED, t_range = (-3*TAU, 5*TAU, 0.01)
-                ).set_shade_in_3d(True)
-                axes = ThreeDAxes()
-                self.add(axes, curve1)
-                self.set_camera_orientation(phi=80 * DEGREES, theta=-60 * DEGREES)
-                self.wait()
-
     .. attention::
         If your function has discontinuities, you'll have to specify the location
         of the discontinuities manually. See the following example for guidance.

@@ -22,9 +22,6 @@ from PIL.Image import Image
 from manim import config
 from manim.constants import *
 from manim.mobject.mobject import Mobject
-from manim.mobject.three_d.three_d_utils import (
-    get_3d_vmob_gradient_start_and_end_points,
-)
 from manim.utils.bezier import (
     bezier,
     bezier_remap,
@@ -118,7 +115,6 @@ class VMobject(Mobject):
         pre_function_handle_to_anchor_scale_factor: float = 0.01,
         make_smooth_after_applying_functions: bool = False,
         background_image: Image | str | None = None,
-        shade_in_3d: bool = False,
         # TODO, do we care about accounting for varying zoom levels?
         tolerance_for_point_equality: float = 1e-6,
         n_points_per_cubic_curve: int = 4,
@@ -147,7 +143,6 @@ class VMobject(Mobject):
             make_smooth_after_applying_functions
         )
         self.background_image: Image | str | None = background_image
-        self.shade_in_3d: bool = shade_in_3d
         self.tolerance_for_point_equality: float = tolerance_for_point_equality
         self.n_points_per_cubic_curve: int = n_points_per_cubic_curve
         self._bezier_t_values: npt.NDArray[float] = np.linspace(
@@ -732,16 +727,13 @@ class VMobject(Mobject):
         return self.sheen_factor
 
     def get_gradient_start_and_end_points(self) -> tuple[Point3D, Point3D]:
-        if self.shade_in_3d:
-            return get_3d_vmob_gradient_start_and_end_points(self)
-        else:
-            direction = self.get_sheen_direction()
-            c = self.get_center()
-            bases = np.array(
-                [self.get_edge_center(vect) - c for vect in [RIGHT, UP, OUT]],
-            ).transpose()
-            offset = np.dot(bases, direction)
-            return (c - offset, c + offset)
+        direction = self.get_sheen_direction()
+        c = self.get_center()
+        bases = np.array(
+            [self.get_edge_center(vect) - c for vect in [RIGHT, UP, OUT]],
+        ).transpose()
+        offset = np.dot(bases, direction)
+        return (c - offset, c + offset)
 
     def color_using_background_image(self, background_image: Image | str) -> Self:
         self.background_image: Image | str = background_image
@@ -755,15 +747,6 @@ class VMobject(Mobject):
 
     def match_background_image(self, vmobject: VMobject) -> Self:
         self.color_using_background_image(vmobject.get_background_image())
-        return self
-
-    def set_shade_in_3d(
-        self, value: bool = True, z_index_as_group: bool = False
-    ) -> Self:
-        for submob in self.get_family():
-            submob.shade_in_3d = value
-            if z_index_as_group:
-                submob.z_index_group = self
         return self
 
     def set_points(self, points: Point3DLike_Array) -> Self:

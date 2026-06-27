@@ -6,12 +6,6 @@ from manim.utils.testing.frames_comparison import frames_comparison
 __module_test__ = "mobjects"
 
 
-@frames_comparison(base_scene=ThreeDScene)
-def test_PointCloudDot(scene):
-    p = PointCloudDot()
-    scene.add(p)
-
-
 @frames_comparison
 def test_become(scene):
     s = Rectangle(width=2, height=1, color=RED).shift(UP)

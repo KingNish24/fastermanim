@@ -492,11 +492,6 @@ class ArrowVectorField(VectorField):
         A sequence of x_min, x_max, delta_x
     y_range
         A sequence of y_min, y_max, delta_y
-    z_range
-        A sequence of z_min, z_max, delta_z
-    three_dimensions
-        Enables three_dimensions. Default set to False, automatically turns True if
-        z_range is not None.
     length_func
         The function determining the displayed size of the vectors. The actual size
         of the vector is passed, the returned value will be used as display size for the
@@ -560,8 +555,6 @@ class ArrowVectorField(VectorField):
         # Determining Vector positions:
         x_range: Sequence[float] = None,
         y_range: Sequence[float] = None,
-        z_range: Sequence[float] = None,
-        three_dimensions: bool = False,  # Automatically True if z_range is set
         # Takes in actual norm, spits out displayed norm
         length_func: Callable[[float], float] = lambda norm: 0.45 * sigmoid(norm),
         opacity: float = 1.0,
@@ -576,20 +569,14 @@ class ArrowVectorField(VectorField):
             floor(-config["frame_height"] / 2),
             ceil(config["frame_height"] / 2),
         ]
-        self.ranges = [self.x_range, self.y_range]
-
-        if three_dimensions or z_range:
-            self.z_range = z_range or self.y_range.copy()
-            self.ranges += [self.z_range]
-        else:
-            self.ranges += [[0, 0]]
+        self.ranges = [self.x_range, self.y_range, [0, 0]]
 
         for i in range(len(self.ranges)):
             if len(self.ranges[i]) == 2:
                 self.ranges[i] += [0.5]
             self.ranges[i][1] += self.ranges[i][2]
 
-        self.x_range, self.y_range, self.z_range = self.ranges
+        self.x_range, self.y_range, _ = self.ranges
 
         super().__init__(
             func,
@@ -610,11 +597,10 @@ class ArrowVectorField(VectorField):
 
         x_range = np.arange(*self.x_range)
         y_range = np.arange(*self.y_range)
-        z_range = np.arange(*self.z_range)
         self.add(
             *[
-                self.get_vector(x * RIGHT + y * UP + z * OUT)
-                for x, y, z in it.product(x_range, y_range, z_range)
+                self.get_vector(x * RIGHT + y * UP)
+                for x, y in it.product(x_range, y_range)
             ]
         )
         self.set_opacity(self.opacity)
@@ -670,11 +656,6 @@ class StreamLines(VectorField):
         A sequence of x_min, x_max, delta_x
     y_range
         A sequence of y_min, y_max, delta_y
-    z_range
-        A sequence of z_min, z_max, delta_z
-    three_dimensions
-        Enables three_dimensions. Default set to False, automatically turns True if
-        z_range is not None.
     noise_factor
         The amount by which the starting position of each agent is altered along each axis. Defaults to :code:`delta_y / 2` if not defined.
     n_repeats
@@ -734,8 +715,6 @@ class StreamLines(VectorField):
         # Determining stream line starting positions:
         x_range: Sequence[float] = None,
         y_range: Sequence[float] = None,
-        z_range: Sequence[float] = None,
-        three_dimensions: bool = False,
         noise_factor: float | None = None,
         n_repeats=1,
         # Determining how lines are drawn
@@ -756,20 +735,14 @@ class StreamLines(VectorField):
             floor(-config["frame_height"] / 2),
             ceil(config["frame_height"] / 2),
         ]
-        self.ranges = [self.x_range, self.y_range]
-
-        if three_dimensions or z_range:
-            self.z_range = z_range or self.y_range.copy()
-            self.ranges += [self.z_range]
-        else:
-            self.ranges += [[0, 0]]
+        self.ranges = [self.x_range, self.y_range, [0, 0]]
 
         for i in range(len(self.ranges)):
             if len(self.ranges[i]) == 2:
                 self.ranges[i] += [0.5]
             self.ranges[i][1] += self.ranges[i][2]
 
-        self.x_range, self.y_range, self.z_range = self.ranges
+        self.x_range, self.y_range, _ = self.ranges
 
         super().__init__(
             func,
@@ -796,12 +769,10 @@ class StreamLines(VectorField):
             [
                 (x - half_noise) * RIGHT
                 + (y - half_noise) * UP
-                + (z - half_noise) * OUT
                 + self.noise_factor * rng.random(3)
                 for n in range(self.n_repeats)
                 for x in np.arange(*self.x_range)
                 for y in np.arange(*self.y_range)
-                for z in np.arange(*self.z_range)
             ],
         )
 
@@ -811,13 +782,9 @@ class StreamLines(VectorField):
                 or p[0] > self.x_range[1] + self.padding - self.x_range[2]
                 or p[1] < self.y_range[0] - self.padding
                 or p[1] > self.y_range[1] + self.padding - self.y_range[2]
-                or p[2] < self.z_range[0] - self.padding
-                or p[2] > self.z_range[1] + self.padding - self.z_range[2]
             )
 
         max_steps = ceil(virtual_time / dt) + 1
-        if not self.single_color:
-            self.background_img = self.get_colored_background_image()
         for point in start_points:
             points = [point]
             for _ in range(max_steps):
@@ -838,12 +805,9 @@ class StreamLines(VectorField):
                     color=self.color, width=self.stroke_width, opacity=opacity
                 )
             else:
-                if np.any(self.z_range != np.array([0, 0.5, 0.5])):
-                    line.set_stroke(
-                        [self.pos_to_color(p) for p in line.get_anchors()],
-                    )
-                else:
-                    line.color_using_background_image(self.background_img)
+                line.set_stroke(
+                    [self.pos_to_color(p) for p in line.get_anchors()],
+                )
                 line.set_stroke(width=self.stroke_width, opacity=opacity)
             self.add(line)
         self.stream_lines = [*self.submobjects]
