@@ -135,3 +135,4 @@ dist/
 # Ignore the built dependencies
 third_party/*
 .omo/
+.benchmarks/

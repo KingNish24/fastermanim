@@ -6,8 +6,6 @@ __all__ = ["ManimBanner"]
 
 from typing import Any
 
-import svgelements as se
-
 from manim.animation.updaters.update import UpdateFromAlphaFunc
 from manim.mobject.geometry.arc import Circle
 from manim.mobject.geometry.polygram import Square, Triangle
@@ -23,7 +21,18 @@ from ..mobject.svg.svg_mobject import VMobjectFromSVGPath
 from ..mobject.types.vectorized_mobject import VGroup
 from ..utils.rate_functions import ease_in_out_cubic, smooth
 
-MANIM_SVG_PATHS: list[se.Path] = [
+
+def _lazy_se():
+    """Lazy import of svgelements (saves ~14ms import time)."""
+    import svgelements as se
+
+    return se
+
+
+def _get_manim_svg_paths() -> list:
+    """Lazily load the MANIM_SVG_PATHS to avoid importing svgelements at module level."""
+    se = _lazy_se()
+    return [
     se.Path(  # double stroke letter M
         "M4.64259-2.092154L2.739726-6.625156C2.660025-6.824408 2.650062-6.824408 "
         "2.381071-6.824408H.52802C.348692-6.824408 .199253-6.824408 .199253-6.645"
@@ -152,7 +161,8 @@ class ManimBanner(VGroup):
         self.font_color = "#ece6e2" if dark_theme else "#343434"
         self.scale_factor = 1.0
 
-        self.M = VMobjectFromSVGPath(MANIM_SVG_PATHS[0]).flip(cst.RIGHT).center()
+        paths = _get_manim_svg_paths()
+        self.M = VMobjectFromSVGPath(paths[0]).flip(cst.RIGHT).center()
         self.M.set(stroke_width=0).scale(
             7 * cst.DEFAULT_FONT_SIZE * cst.SCALE_FACTOR_PER_FONT_POINT
         )
@@ -168,7 +178,7 @@ class ManimBanner(VGroup):
         self.move_to(cst.ORIGIN)
 
         anim = VGroup()
-        for ind, path in enumerate(MANIM_SVG_PATHS[1:]):
+        for ind, path in enumerate(paths[1:]):
             tex = VMobjectFromSVGPath(path).flip(cst.RIGHT).center()
             tex.set(stroke_width=0).scale(
                 cst.DEFAULT_FONT_SIZE * cst.SCALE_FACTOR_PER_FONT_POINT

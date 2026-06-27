@@ -6,8 +6,6 @@ from pathlib import Path
 from subprocess import run
 from typing import TypedDict
 
-import av
-
 from manim.type_aliases import StrOrBytesPath
 
 __all__ = [
@@ -45,6 +43,8 @@ class VideoMetadata(TypedDict):
 
 
 def get_video_metadata(path_to_video: str | os.PathLike) -> VideoMetadata:
+    import av  # noqa: PLC0415
+
     with av.open(str(path_to_video)) as container:
         stream = container.streams.video[0]
         ctxt = stream.codec_context

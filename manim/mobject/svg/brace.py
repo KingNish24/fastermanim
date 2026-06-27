@@ -7,10 +7,16 @@ __all__ = ["Brace", "BraceLabel", "ArcBrace", "BraceText", "BraceBetweenPoints"]
 from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
-import svgelements as se
 
 from manim._config import config
 from manim.mobject.geometry.arc import Arc
+
+
+def _lazy_se():
+    """Lazy import of svgelements (saves ~14ms import time)."""
+    import svgelements as se
+
+    return se
 from manim.mobject.geometry.line import Line
 from manim.mobject.mobject import Mobject
 from manim.mobject.text.tex_mobject import MathTex, SingleStringMathTex, Tex
@@ -106,7 +112,7 @@ class Brace(VMobjectFromSVGPath):
             (target_width * sharpness - default_min_width) / 2,
         )
 
-        path = se.Path(
+        path = _lazy_se().Path(
             path_string_template.format(
                 linear_section_length,
                 -linear_section_length,

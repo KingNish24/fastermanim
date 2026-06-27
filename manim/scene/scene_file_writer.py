@@ -14,11 +14,6 @@ from tempfile import NamedTemporaryFile, _TemporaryFileWrapper
 from threading import Thread
 from typing import TYPE_CHECKING, Any
 
-import av
-import numpy as np
-import srt
-from PIL import Image
-from pydub import AudioSegment
 import os
 
 from manim import __version__
@@ -38,11 +33,42 @@ from ..utils.sounds import get_cached_wav_file_path, get_full_sound_file_path
 from .section import DefaultSectionType, Section
 
 if TYPE_CHECKING:
-    from av.container.output import OutputContainer
-    from av.stream import Stream
+    import numpy as np
+    import srt
+    from PIL import Image
 
     from manim.renderer.cairo_renderer import CairoRenderer
     from manim.type_aliases import PixelArray, StrPath
+
+
+def _lazy_av():
+    import av  # noqa: PLC0415
+
+    return av
+
+
+def _lazy_np():
+    import numpy as np  # noqa: PLC0415
+
+    return np
+
+
+def _lazy_srt():
+    import srt  # noqa: PLC0415
+
+    return srt
+
+
+def _lazy_pil_image():
+    from PIL import Image  # noqa: PLC0415
+
+    return Image
+
+
+def _lazy_pydub():
+    from pydub import AudioSegment  # noqa: PLC0415
+
+    return AudioSegment
 
 
 def to_av_frame_rate(fps: float) -> Fraction:
@@ -65,6 +91,7 @@ def to_av_frame_rate(fps: float) -> Fraction:
 def convert_audio(
     input_path: Path, output_path: Path | _TemporaryFileWrapper[bytes], codec_name: str
 ) -> None:
+    av = _lazy_av()
     with (
         av.open(input_path) as input_audio,
         av.open(output_path, "w") as output_audio,
@@ -310,11 +337,11 @@ class SceneFileWriter:
 
     def create_audio_segment(self) -> None:
         """Creates an empty, silent, Audio Segment."""
-        self.audio_segment = AudioSegment.silent()
+        self.audio_segment = _lazy_pydub().silent()
 
     def add_audio_segment(
         self,
-        new_segment: AudioSegment,
+        new_segment: Any,
         time: float | None = None,
         gain_to_background: float | None = None,
     ) -> None:
@@ -346,7 +373,7 @@ class SceneFileWriter:
         diff = new_end - curr_end
         if diff > 0:
             segment = segment.append(
-                AudioSegment.silent(int(np.ceil(diff * 1000))),
+                _lazy_pydub().silent(int(_lazy_np().ceil(diff * 1000))),
                 crossfade=0,
             )
         self.audio_segment = segment.overlay(
@@ -387,9 +414,9 @@ class SceneFileWriter:
         if file_path.suffix.lower() not in (".wav", ".raw"):
             file_path = get_cached_wav_file_path(file_path)
             logger.debug(f"Using cached wav conversion for {sound_file}")
-            new_segment = AudioSegment.from_file(file_path)
+            new_segment = _lazy_pydub().from_file(file_path)
         else:
-            new_segment = AudioSegment.from_file(file_path)
+            new_segment = _lazy_pydub().from_file(file_path)
 
         if gain:
             new_segment = new_segment.apply_gain(gain)
@@ -460,7 +487,7 @@ class SceneFileWriter:
             # consumes the packet.
             # The same issue applies for `av_frame`,
             # reusing it renders weird-looking frames.
-            av_frame = av.VideoFrame.from_ndarray(frame, format="rgba")
+            av_frame = _lazy_av().VideoFrame.from_ndarray(frame, format="rgba")
             for packet in self.video_stream.encode(av_frame):
                 self.video_container.mux(packet)
 
@@ -477,7 +504,7 @@ class SceneFileWriter:
             The number of times to write frame.
         """
         if write_to_movie():
-            if isinstance(frame_or_renderer, np.ndarray):
+            if isinstance(frame_or_renderer, _lazy_np().ndarray):
                 frame = frame_or_renderer
             else:
                 frame = frame_or_renderer
@@ -486,10 +513,10 @@ class SceneFileWriter:
             self.queue.put(msg)
 
         if is_png_format() and not config["dry_run"]:
-            if isinstance(frame_or_renderer, np.ndarray):
-                image = Image.fromarray(frame_or_renderer)
+            if isinstance(frame_or_renderer, _lazy_np().ndarray):
+                image = _lazy_pil_image().fromarray(frame_or_renderer)
             else:
-                image = Image.fromarray(frame_or_renderer)
+                image = _lazy_pil_image().fromarray(frame_or_renderer)
             target_dir = self.image_file_path.parent / self.image_file_path.stem
             extension = self.image_file_path.suffix
             self.output_image(
@@ -596,7 +623,7 @@ class SceneFileWriter:
         if encoder_preset is not None:
             av_options["preset"] = encoder_preset
 
-        video_container = av.open(file_path, mode="w")
+        video_container = _lazy_av().open(file_path, mode="w")
         stream = video_container.add_stream(
             partial_movie_file_codec,
             rate=fps,
@@ -697,11 +724,12 @@ class SceneFileWriter:
         if not includes_sound:
             av_options["an"] = "1"
 
-        partial_movies_input = av.open(
+        av_module = _lazy_av()
+        partial_movies_input = av_module.open(
             str(file_list), options=av_options, format="concat"
         )
         partial_movies_stream = partial_movies_input.streams.video[0]
-        output_container = av.open(str(output_file), mode="w")
+        output_container = av_module.open(str(output_file), mode="w")
         output_container.metadata["comment"] = (
             f"Rendered with Manim Community v{__version__}"
         )
@@ -720,7 +748,7 @@ class SceneFileWriter:
             output_stream.width = config.pixel_width
             output_stream.height = config.pixel_height
             output_stream.rate = to_av_frame_rate(config.frame_rate)
-            graph = av.filter.Graph()
+            graph = av_module.filter.Graph()
             input_buffer = graph.add_buffer(template=partial_movies_stream)
             split = graph.add("split")
             palettegen = graph.add("palettegen", "stats_mode=diff")
@@ -751,7 +779,7 @@ class SceneFileWriter:
                     frame.pts = frames_written
                     frames_written += 1
                     output_container.mux(output_stream.encode(frame))
-                except av.error.EOFError:
+                except av_module.error.EOFError:
                     break
 
             for packet in output_stream.encode():
@@ -819,7 +847,7 @@ class SceneFileWriter:
         if self.includes_sound and config.format != "gif":
             sound_file_path = movie_file_path.with_suffix(".wav")
             # Makes sure sound file length will match video file
-            self.add_audio_segment(AudioSegment.silent(0))
+            self.add_audio_segment(_lazy_pydub().silent(0))
             self.audio_segment.export(
                 sound_file_path,
                 format="wav",
@@ -850,13 +878,14 @@ class SceneFileWriter:
                 "metadata": f"comment=Rendered with Manim Community v{__version__}",
             }
 
+            av_module = _lazy_av()
             with (
-                av.open(movie_file_path) as video_input,
-                av.open(sound_file_path) as audio_input,
+                av_module.open(movie_file_path) as video_input,
+                av_module.open(sound_file_path) as audio_input,
             ):
                 video_stream = video_input.streams.video[0]
                 audio_stream = audio_input.streams.audio[0]
-                output_container = av.open(
+                output_container = av_module.open(
                     str(temp_file_path), mode="w", options=av_options
                 )
                 output_video_stream = output_container.add_stream_from_template(
@@ -956,7 +985,7 @@ class SceneFileWriter:
         if config.output_file is None:
             return
         subcaption_file = Path(config.output_file).with_suffix(".srt")
-        subcaption_file.write_text(srt.compose(self.subcaptions), encoding="utf-8")
+        subcaption_file.write_text(_lazy_srt().compose(self.subcaptions), encoding="utf-8")
         logger.info(f"Subcaption file has been written as {subcaption_file}")
 
     def print_file_ready_message(self, file_path: StrPath) -> None:

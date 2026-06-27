@@ -18,12 +18,6 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from rich import color, errors
-from rich import print as printf
-from rich.console import Console
-from rich.logging import RichHandler
-from rich.theme import Theme
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -54,7 +48,7 @@ Loading the default color configuration.[/logging.level.error]
 def make_logger(
     parser: configparser.SectionProxy,
     verbosity: str,
-) -> tuple[logging.Logger, Console, Console]:
+) -> tuple[logging.Logger, Any, Any]:
     """Make the manim logger and console.
 
     Parameters
@@ -82,6 +76,9 @@ def make_logger(
     configuring the logger at the top level.
 
     """
+    from rich.console import Console  # noqa: PLC0415
+    from rich.logging import RichHandler  # noqa: PLC0415
+
     # Throughout the codebase, use console.print() instead of print()
     theme = parse_theme(parser)
     console = Console(theme=theme)
@@ -134,6 +131,8 @@ def parse_theme(parser: configparser.SectionProxy) -> Theme | None:
     )
     theme["log.timestamps"] = False
     try:
+        from rich.theme import Theme  # noqa: PLC0415
+
         custom_theme = Theme(
             {
                 k: v
@@ -141,8 +140,18 @@ def parse_theme(parser: configparser.SectionProxy) -> Theme | None:
                 if k not in ["log.width", "log.height", "log.timestamps"]
             },
         )
-    except (color.ColorParseError, errors.StyleSyntaxError):
-        printf(WRONG_COLOR_CONFIG_MSG)
+    except Exception:
+        try:
+            from rich import color, errors  # noqa: PLC0415
+            from rich import print as printf  # noqa: PLC0415
+
+            # Check if the error is a rich color/style parse error
+            exc = __import__("sys").exc_info()[1]
+            if not isinstance(exc, (color.ColorParseError, errors.StyleSyntaxError)):
+                raise
+            printf(WRONG_COLOR_CONFIG_MSG)
+        except Exception:
+            raise
         custom_theme = None
 
     return custom_theme

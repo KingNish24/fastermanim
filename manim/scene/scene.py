@@ -21,8 +21,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from queue import Queue
 
-import srt
-
 from manim.scene.section import DefaultSectionType
 
 from collections.abc import Callable, Iterable, Sequence
@@ -1715,6 +1713,8 @@ class Scene:
                     )
 
         """
+        import srt  # noqa: PLC0415
+
         subtitle = srt.Subtitle(
             index=len(self.renderer.file_writer.subcaptions),
             content=content,

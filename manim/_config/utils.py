@@ -24,12 +24,8 @@ from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
-import numpy as np
-
 from manim import constants
 from manim.constants import RendererType
-from manim.utils.color import ManimColor
-from manim.utils.tex import TexTemplate
 
 if TYPE_CHECKING:
     from enum import EnumMeta
@@ -811,6 +807,8 @@ class ManimConfig(MutableMapping):
 
         # Handle --tex_template
         if args.tex_template:
+            from manim.utils.tex import TexTemplate  # noqa: PLC0415
+
             self.tex_template = TexTemplate.from_file(args.tex_template)
 
         # Handle --gui_location flag.
@@ -1126,12 +1124,14 @@ class ManimConfig(MutableMapping):
 
     # TODO: This was parsed before maybe add ManimColor(val), but results in circular import
     @property
-    def background_color(self) -> ManimColor:
+    def background_color(self) -> Any:
         """Background color of the scene (-c)."""
         return self._d["background_color"]
 
     @background_color.setter
     def background_color(self, value: Any) -> None:
+        from manim.utils.color import ManimColor  # noqa: PLC0415
+
         self._d.__setitem__("background_color", ManimColor(value))
 
     @property
@@ -1612,8 +1612,10 @@ class ManimConfig(MutableMapping):
         self._d.__setitem__("scene_names", value)
 
     @property
-    def tex_template(self) -> TexTemplate:
+    def tex_template(self) -> Any:
         """Template used when rendering Tex.  See :class:`.TexTemplate`."""
+        from manim.utils.tex import TexTemplate  # noqa: PLC0415
+
         if not hasattr(self, "_tex_template") or not self._tex_template:
             fn = self._d["tex_template_file"]
             if fn:
@@ -1623,7 +1625,9 @@ class ManimConfig(MutableMapping):
         return self._tex_template
 
     @tex_template.setter
-    def tex_template(self, val: TexTemplate) -> None:
+    def tex_template(self, val: Any) -> None:
+        from manim.utils.tex import TexTemplate  # noqa: PLC0415
+
         if isinstance(val, TexTemplate):
             self._tex_template = val
 
@@ -1672,22 +1676,30 @@ class ManimFrame(Mapping):
         "left_side",
         "right_side",
     }
-    _CONSTANTS: ClassVar[dict[str, Vector3D]] = {
-        "UP": np.array((0.0, 1.0, 0.0)),
-        "DOWN": np.array((0.0, -1.0, 0.0)),
-        "RIGHT": np.array((1.0, 0.0, 0.0)),
-        "LEFT": np.array((-1.0, 0.0, 0.0)),
-        "IN": np.array((0.0, 0.0, -1.0)),
-        "OUT": np.array((0.0, 0.0, 1.0)),
-        "ORIGIN": np.array((0.0, 0.0, 0.0)),
-        "X_AXIS": np.array((1.0, 0.0, 0.0)),
-        "Y_AXIS": np.array((0.0, 1.0, 0.0)),
-        "Z_AXIS": np.array((0.0, 0.0, 1.0)),
-        "UL": np.array((-1.0, 1.0, 0.0)),
-        "UR": np.array((1.0, 1.0, 0.0)),
-        "DL": np.array((-1.0, -1.0, 0.0)),
-        "DR": np.array((1.0, -1.0, 0.0)),
-    }
+    _CONSTANTS: ClassVar[dict[str, Vector3D] | None] = None
+
+    @classmethod
+    def _get_constants(cls) -> dict[str, Vector3D]:
+        if cls._CONSTANTS is None:
+            import numpy as np  # noqa: PLC0415
+
+            cls._CONSTANTS = {
+                "UP": np.array((0.0, 1.0, 0.0)),
+                "DOWN": np.array((0.0, -1.0, 0.0)),
+                "RIGHT": np.array((1.0, 0.0, 0.0)),
+                "LEFT": np.array((-1.0, 0.0, 0.0)),
+                "IN": np.array((0.0, 0.0, -1.0)),
+                "OUT": np.array((0.0, 0.0, 1.0)),
+                "ORIGIN": np.array((0.0, 0.0, 0.0)),
+                "X_AXIS": np.array((1.0, 0.0, 0.0)),
+                "Y_AXIS": np.array((0.0, 1.0, 0.0)),
+                "Z_AXIS": np.array((0.0, 0.0, 1.0)),
+                "UL": np.array((-1.0, 1.0, 0.0)),
+                "UR": np.array((1.0, 1.0, 0.0)),
+                "DL": np.array((-1.0, -1.0, 0.0)),
+                "DR": np.array((1.0, -1.0, 0.0)),
+            }
+        return cls._CONSTANTS
 
     _c: ManimConfig
 
@@ -1702,13 +1714,13 @@ class ManimFrame(Mapping):
     def __getitem__(self, key: str | int) -> Any:
         if key in self._OPTS:
             return self._c[key]
-        elif key in self._CONSTANTS:
-            return self._CONSTANTS[key]
+        elif key in self._get_constants():
+            return self._get_constants()[key]
         else:
             raise KeyError(key)
 
     def __iter__(self) -> Iterable[str]:
-        return iter(list(self._OPTS) + list(self._CONSTANTS))
+        return iter(list(self._OPTS) + list(self._get_constants()))
 
     def __len__(self) -> int:
         return len(self._OPTS)
@@ -1724,5 +1736,5 @@ class ManimFrame(Mapping):
         raise TypeError("'ManimFrame' object does not support item deletion")
 
 
-for opt in list(ManimFrame._OPTS) + list(ManimFrame._CONSTANTS):
+for opt in list(ManimFrame._OPTS) + list(ManimFrame._get_constants()):
     setattr(ManimFrame, opt, property(lambda self, o=opt: self[o]))

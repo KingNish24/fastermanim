@@ -8,7 +8,6 @@ from typing import Any
 from xml.etree import ElementTree as ET
 
 import numpy as np
-import svgelements as se
 
 from manim import config, logger
 from manim.utils.color import ManimColor, ParsableManimColor
@@ -23,6 +22,13 @@ from ..geometry.polygram import Polygon, Rectangle, RoundedRectangle
 from ..types.vectorized_mobject import VMobject
 
 __all__ = ["SVGMobject", "VMobjectFromSVGPath"]
+
+
+def _lazy_se():
+    """Lazy import of svgelements (saves ~14ms import time)."""
+    import svgelements as se
+
+    return se
 
 
 SVG_HASH_TO_MOB_MAP: dict[int, VMobject] = {}
@@ -199,7 +205,7 @@ class SVGMobject(VMobject):
         modified_file_path = file_path.with_name(f"{file_path.stem}_{file_path.suffix}")
         new_tree.write(modified_file_path)
 
-        svg = se.SVG.parse(modified_file_path)
+        svg = _lazy_se().SVG.parse(modified_file_path)
         modified_file_path.unlink()
 
         mobjects = self.get_mobjects_from(svg)
@@ -257,7 +263,7 @@ class SVGMobject(VMobject):
                 result[svg_key] = str(svg_default_dict[style_key])
         return result
 
-    def get_mobjects_from(self, svg: se.SVG) -> list[VMobject]:
+    def get_mobjects_from(self, svg: _lazy_se().SVG) -> list[VMobject]:
         """Convert the elements of the SVG to a list of mobjects.
 
         Parameters
@@ -268,23 +274,23 @@ class SVGMobject(VMobject):
         result: list[VMobject] = []
         for shape in svg.elements():
             # can we combine the two continue cases into one?
-            if isinstance(shape, se.Group):  # noqa: SIM114
+            if isinstance(shape, _lazy_se().Group):  # noqa: SIM114
                 continue
-            elif isinstance(shape, se.Path):
+            elif isinstance(shape, _lazy_se().Path):
                 mob: VMobject = self.path_to_mobject(shape)
-            elif isinstance(shape, se.SimpleLine):
+            elif isinstance(shape, _lazy_se().SimpleLine):
                 mob = self.line_to_mobject(shape)
-            elif isinstance(shape, se.Rect):
+            elif isinstance(shape, _lazy_se().Rect):
                 mob = self.rect_to_mobject(shape)
-            elif isinstance(shape, (se.Circle, se.Ellipse)):
+            elif isinstance(shape, (_lazy_se().Circle, _lazy_se().Ellipse)):
                 mob = self.ellipse_to_mobject(shape)
-            elif isinstance(shape, se.Polygon):
+            elif isinstance(shape, _lazy_se().Polygon):
                 mob = self.polygon_to_mobject(shape)
-            elif isinstance(shape, se.Polyline):
+            elif isinstance(shape, _lazy_se().Polyline):
                 mob = self.polyline_to_mobject(shape)
-            elif isinstance(shape, se.Text):
+            elif isinstance(shape, _lazy_se().Text):
                 mob = self.text_to_mobject(shape)
-            elif isinstance(shape, se.Use) or type(shape) is se.SVGElement:
+            elif isinstance(shape, _lazy_se().Use) or type(shape) is _lazy_se().SVGElement:
                 continue
             else:
                 logger.warning(f"Unsupported element type: {type(shape)}")
@@ -292,13 +298,13 @@ class SVGMobject(VMobject):
             if mob is None or not mob.has_points():
                 continue
             self.apply_style_to_mobject(mob, shape)
-            if isinstance(shape, se.Transformable) and shape.apply:
+            if isinstance(shape, _lazy_se().Transformable) and shape.apply:
                 self.handle_transform(mob, shape.transform)
             result.append(mob)
         return result
 
     @staticmethod
-    def handle_transform(mob: VMobject, matrix: se.Matrix) -> VMobject:
+    def handle_transform(mob: VMobject, matrix: _lazy_se().Matrix) -> VMobject:
         """Apply SVG transformations to the converted mobject.
 
         Parameters
@@ -316,7 +322,7 @@ class SVGMobject(VMobject):
         return mob
 
     @staticmethod
-    def apply_style_to_mobject(mob: VMobject, shape: se.GraphicObject) -> VMobject:
+    def apply_style_to_mobject(mob: VMobject, shape: _lazy_se().GraphicObject) -> VMobject:
         """Apply SVG style information to the converted mobject.
 
         Parameters
@@ -335,7 +341,7 @@ class SVGMobject(VMobject):
         )
         return mob
 
-    def path_to_mobject(self, path: se.Path) -> VMobjectFromSVGPath:
+    def path_to_mobject(self, path: _lazy_se().Path) -> VMobjectFromSVGPath:
         """Convert a path element to a vectorized mobject.
 
         Parameters
@@ -346,7 +352,7 @@ class SVGMobject(VMobject):
         return VMobjectFromSVGPath(path, **self.path_string_config)
 
     @staticmethod
-    def line_to_mobject(line: se.Line) -> Line:
+    def line_to_mobject(line: _lazy_se().Line) -> Line:
         """Convert a line element to a vectorized mobject.
 
         Parameters
@@ -360,7 +366,7 @@ class SVGMobject(VMobject):
         )
 
     @staticmethod
-    def rect_to_mobject(rect: se.Rect) -> Rectangle:
+    def rect_to_mobject(rect: _lazy_se().Rect) -> Rectangle:
         """Convert a rectangle element to a vectorized mobject.
 
         Parameters
@@ -386,7 +392,7 @@ class SVGMobject(VMobject):
         return mob
 
     @staticmethod
-    def ellipse_to_mobject(ellipse: se.Ellipse | se.Circle) -> Circle:
+    def ellipse_to_mobject(ellipse: _lazy_se().Ellipse | _lazy_se().Circle) -> Circle:
         """Convert an ellipse or circle element to a vectorized mobject.
 
         Parameters
@@ -394,14 +400,14 @@ class SVGMobject(VMobject):
         ellipse
             The parsed SVG ellipse or circle.
         """
-        mob = Circle(radius=ellipse.rx)
-        if ellipse.rx != ellipse.ry:
-            mob.stretch_to_fit_height(2 * ellipse.ry)
-        mob.shift(_convert_point_to_3d(ellipse.cx, ellipse.cy))
+        mob = Circle(radius=ellip_lazy_se().rx)
+        if ellip_lazy_se().rx != ellip_lazy_se().ry:
+            mob.stretch_to_fit_height(2 * ellip_lazy_se().ry)
+        mob.shift(_convert_point_to_3d(ellip_lazy_se().cx, ellip_lazy_se().cy))
         return mob
 
     @staticmethod
-    def polygon_to_mobject(polygon: se.Polygon) -> Polygon:
+    def polygon_to_mobject(polygon: _lazy_se().Polygon) -> Polygon:
         """Convert a polygon element to a vectorized mobject.
 
         Parameters
@@ -412,7 +418,7 @@ class SVGMobject(VMobject):
         points = [_convert_point_to_3d(*point) for point in polygon]
         return Polygon(*points)
 
-    def polyline_to_mobject(self, polyline: se.Polyline) -> VMobject:
+    def polyline_to_mobject(self, polyline: _lazy_se().Polyline) -> VMobject:
         """Convert a polyline element to a vectorized mobject.
 
         Parameters
@@ -425,7 +431,7 @@ class SVGMobject(VMobject):
         return vmobject_class().set_points_as_corners(points)
 
     @staticmethod
-    def text_to_mobject(text: se.Text) -> VMobject:
+    def text_to_mobject(text: _lazy_se().Text) -> VMobject:
         """Convert a text element to a vectorized mobject.
 
         .. warning::
@@ -479,7 +485,7 @@ class VMobjectFromSVGPath(VMobject):
 
     def __init__(
         self,
-        path_obj: se.Path,
+        path_obj: _lazy_se().Path,
         long_lines: bool = False,
         should_subdivide_sharp_curves: bool = False,
         should_remove_null_curves: bool = False,
@@ -566,24 +572,24 @@ class VMobjectFromSVGPath(VMobject):
 
         for segment in self.path_obj:
             segment_class = segment.__class__
-            if segment_class == se.Move:
+            if segment_class == _lazy_se().Move:
                 move_pen(_convert_point_to_3d(*segment.end), true_move=True)
-            elif segment_class == se.Line:
+            elif segment_class == _lazy_se().Line:
                 add_line(last_move, _convert_point_to_3d(*segment.end))
-            elif segment_class == se.QuadraticBezier:
+            elif segment_class == _lazy_se().QuadraticBezier:
                 add_quad(
                     last_move,
                     _convert_point_to_3d(*segment.control),
                     _convert_point_to_3d(*segment.end),
                 )
-            elif segment_class == se.CubicBezier:
+            elif segment_class == _lazy_se().CubicBezier:
                 add_cubic(
                     last_move,
                     _convert_point_to_3d(*segment.control1),
                     _convert_point_to_3d(*segment.control2),
                     _convert_point_to_3d(*segment.end),
                 )
-            elif segment_class == se.Close:
+            elif segment_class == _lazy_se().Close:
                 # If the SVG path naturally ends at the beginning of the curve,
                 # we do *not* need to draw a closing line. To account for floating
                 # point precision, we use a small value to compare the two points.

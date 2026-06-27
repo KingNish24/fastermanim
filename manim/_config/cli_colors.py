@@ -9,8 +9,6 @@ from __future__ import annotations
 import configparser
 from typing import Any
 
-from cloup import Context, HelpFormatter, HelpTheme, Style
-
 __all__ = ["parse_cli_ctx"]
 
 
@@ -23,6 +21,8 @@ def parse_cli_ctx(parser: configparser.SectionProxy) -> dict[str, Any]:
         "col_spacing": int(parser["col_spacing"]),
         "row_sep": parser["row_sep"] if parser["row_sep"] else None,
     }
+    from cloup import Context, HelpFormatter, HelpTheme, Style  # noqa: PLC0415
+
     theme_settings = {}
     theme_keys = {
         "command_help",

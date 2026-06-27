@@ -10,13 +10,28 @@ from functools import cache
 import hashlib
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-from bs4 import BeautifulSoup, Tag
-from pygments import highlight
-from pygments.formatters.html import HtmlFormatter
-from pygments.lexers import get_lexer_by_name, guess_lexer, guess_lexer_for_filename
-from pygments.styles import get_all_styles
+if TYPE_CHECKING:
+    from bs4 import BeautifulSoup, Tag
+    from pygments.formatters.html import HtmlFormatter
+
+
+def _lazy_bs4():
+    """Lazy import of BeautifulSoup (saves ~80ms import time)."""
+    from bs4 import BeautifulSoup, Tag
+
+    return BeautifulSoup, Tag
+
+
+def _lazy_pygments():
+    """Lazy import of pygments (saves ~15ms import time)."""
+    from pygments import highlight
+    from pygments.formatters.html import HtmlFormatter
+    from pygments.lexers import get_lexer_by_name, guess_lexer, guess_lexer_for_filename
+    from pygments.styles import get_all_styles
+
+    return highlight, HtmlFormatter, get_lexer_by_name, guess_lexer, guess_lexer_for_filename, get_all_styles
 
 from manim.constants import *
 from manim.mobject.geometry.arc import Dot
@@ -147,12 +162,15 @@ class Code(VMobject):
         if code_file is not None:
             code_file = Path(code_file)
             code_string = self._read_code_file(code_file)
-            lexer = guess_lexer_for_filename(code_file.name, code_string)
+            _, _, _, _, guess_lexer_for_filename_fn, _ = _lazy_pygments()
+            lexer = guess_lexer_for_filename_fn(code_file.name, code_string)
         elif code_string is not None:
             if language is not None:
-                lexer = get_lexer_by_name(language)
+                _, _, get_lexer_by_name_fn, _, _, _ = _lazy_pygments()
+                lexer = get_lexer_by_name_fn(language)
             else:
-                lexer = guess_lexer(code_string)
+                _, _, _, guess_lexer_fn, _, _ = _lazy_pygments()
+                lexer = guess_lexer_fn(code_string)
         else:
             raise ValueError("Either a code file or a code string must be specified.")
 
@@ -160,6 +178,7 @@ class Code(VMobject):
 
         formatter = self._get_formatter(formatter_style)
         html = self._highlight(code_string, lexer, formatter_style, formatter)
+        BeautifulSoup, _ = _lazy_bs4()
         soup = BeautifulSoup(html, features="html.parser")
         self._code_html = soup.find("pre")
         assert isinstance(self._code_html, Tag)
@@ -264,7 +283,8 @@ class Code(VMobject):
     def get_styles_list(cls) -> list[str]:
         """Get the list of all available formatter styles."""
         if cls._styles_list_cache is None:
-            cls._styles_list_cache = list(get_all_styles())
+            _, _, _, _, _, get_all_styles_fn = _lazy_pygments()
+            cls._styles_list_cache = list(get_all_styles_fn())
         return cls._styles_list_cache
 
     @staticmethod
@@ -277,7 +297,8 @@ class Code(VMobject):
     def _get_formatter(cls, formatter_style: str) -> HtmlFormatter:
         formatter = cls._formatter_cache.get(formatter_style)
         if formatter is None:
-            formatter = HtmlFormatter(
+            _, HtmlFormatter_fn, _, _, _, _ = _lazy_pygments()
+            formatter = HtmlFormatter_fn(
                 style=formatter_style,
                 noclasses=True,
                 cssclasses="",
@@ -297,6 +318,7 @@ class Code(VMobject):
         cache_key = (code_hash, formatter_style)
         html = cls._highlight_cache.get(cache_key)
         if html is None:
-            html = highlight(code_string, lexer, formatter)
+            highlight_fn, _, _, _, _, _ = _lazy_pygments()
+            html = highlight_fn(code_string, lexer, formatter)
             cls._highlight_cache[cache_key] = html
         return html

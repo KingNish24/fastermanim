@@ -12,10 +12,10 @@ from collections.abc import Hashable, Iterable, Sequence
 from copy import copy
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
-import networkx as nx
 import numpy as np
 
 if TYPE_CHECKING:
+    import networkx as nx
     from typing import TypeAlias
 
     from manim.scene.scene import Scene
@@ -31,6 +31,30 @@ from manim.mobject.mobject import Mobject, override_animate
 from manim.mobject.text.tex_mobject import MathTex
 from manim.mobject.types.vectorized_mobject import VMobject
 from manim.utils.color import BLACK
+
+
+def _lazy_nx():
+    """Lazy import of networkx to avoid paying ~250ms at import time.
+
+    Most scenes don't use Graph/DiGraph, so defer networkx until first use.
+    """
+    import networkx as nx
+
+    return nx
+
+
+def _lazy_layout(name: str) -> LayoutFunction:
+    """Return a LayoutFunction that lazily imports the corresponding nx.layout function.
+
+    The actual import of networkx is deferred until the returned function is called.
+    """
+
+    def _layout_func(*args: Any, **kwargs: Any):
+        import networkx as nx
+
+        return getattr(nx.layout, f"{name}_layout")(*args, **kwargs)
+
+    return cast(LayoutFunction, _layout_func)
 
 
 class LayoutFunction(Protocol):
@@ -302,13 +326,13 @@ def _partite_layout(
         if "subset" not in nx_graph.nodes[v]:
             nx_graph.nodes[v]["subset"] = partition_count
 
-    return nx.layout.multipartite_layout(nx_graph, scale=scale, **kwargs)
+    return _lazy_nx().layout.multipartite_layout(nx_graph, scale=scale, **kwargs)
 
 
 def _random_layout(nx_graph: NxGraph, scale: float = 2, **kwargs: Any):
     # the random layout places coordinates in [0, 1)
     # we need to rescale manually afterwards...
-    auto_layout = nx.layout.random_layout(nx_graph, **kwargs)
+    auto_layout = _lazy_nx().layout.random_layout(nx_graph, **kwargs)
     for k, v in auto_layout.items():
         auto_layout[k] = 2 * scale * (v - np.array([0.5, 0.5]))
     return {k: np.append(v, [0]) for k, v in auto_layout.items()}
@@ -323,7 +347,7 @@ def _tree_layout(
 ):
     if root_vertex is None:
         raise ValueError("The tree layout requires the root_vertex parameter")
-    if not nx.is_tree(T):
+    if not _lazy_nx().is_tree(T):
         raise ValueError("The tree layout must be used with trees")
 
     children = {root_vertex: list(T.neighbors(root_vertex))}
@@ -426,21 +450,21 @@ LayoutName = Literal[
 ]
 
 _layouts: dict[LayoutName, LayoutFunction] = {
-    "circular": cast(LayoutFunction, nx.layout.circular_layout),
-    "kamada_kawai": cast(LayoutFunction, nx.layout.kamada_kawai_layout),
+    "circular": _lazy_layout("circular"),
+    "kamada_kawai": _lazy_layout("kamada_kawai"),
     "partite": cast(LayoutFunction, _partite_layout),
-    "planar": cast(LayoutFunction, nx.layout.planar_layout),
+    "planar": _lazy_layout("planar"),
     "random": cast(LayoutFunction, _random_layout),
-    "shell": cast(LayoutFunction, nx.layout.shell_layout),
-    "spectral": cast(LayoutFunction, nx.layout.spectral_layout),
-    "spiral": cast(LayoutFunction, nx.layout.spiral_layout),
-    "spring": cast(LayoutFunction, nx.layout.spring_layout),
+    "shell": _lazy_layout("shell"),
+    "spectral": _lazy_layout("spectral"),
+    "spiral": _lazy_layout("spiral"),
+    "spring": _lazy_layout("spring"),
     "tree": cast(LayoutFunction, _tree_layout),
 }
 
 
 def _determine_graph_layout(
-    nx_graph: nx.classes.graph.Graph | nx.classes.digraph.DiGraph,
+    nx_graph: NxGraph,
     layout: LayoutName | dict[Hashable, Point3DLike] | LayoutFunction = "spring",
     layout_scale: float | tuple[float, float, float] = 2,
     layout_config: dict[str, Any] | None = None,
@@ -657,7 +681,7 @@ class GenericGraph(VMobject):
         self.add_updater(self.update_edges)
 
     @staticmethod
-    def _empty_networkx_graph() -> nx.classes.graph.Graph:
+    def _empty_networkx_graph():
         """Return an empty networkx graph for the given graph type."""
         raise NotImplementedError("To be implemented in concrete subclasses")
 
@@ -1531,8 +1555,8 @@ class Graph(GenericGraph):
     """
 
     @staticmethod
-    def _empty_networkx_graph() -> nx.Graph:
-        return nx.Graph()
+    def _empty_networkx_graph():
+        return _lazy_nx().Graph()
 
     def _populate_edge_dict(
         self, edges: list[tuple[Hashable, Hashable]], edge_type: type[Mobject]
@@ -1738,8 +1762,8 @@ class DiGraph(GenericGraph):
     """
 
     @staticmethod
-    def _empty_networkx_graph() -> nx.DiGraph:
-        return nx.DiGraph()
+    def _empty_networkx_graph():
+        return _lazy_nx().DiGraph()
 
     def _populate_edge_dict(
         self, edges: list[tuple[Hashable, Hashable]], edge_type: type[Mobject]
