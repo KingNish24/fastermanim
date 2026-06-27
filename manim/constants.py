@@ -1,15 +1,17 @@
-"""Constant definitions."""
+"""Constant definitions.
+
+This module uses lazy loading for numpy/cloup/PIL-dependent constants to
+minimize import time for one-shot usage.
+"""
 
 from __future__ import annotations
 
+import math
 from enum import Enum
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
-import numpy as np
-from cloup import Context
-from PIL.Image import Resampling
-
-from manim.type_aliases import Vector3D
+if TYPE_CHECKING:
+    from manim.type_aliases import Vector3D
 
 __all__ = [
     "SCENE_NOT_FOUND_MESSAGE",
@@ -77,8 +79,8 @@ __all__ = [
     "LineJointType",
     "CapStyleType",
 ]
-# Messages
 
+# Messages
 SCENE_NOT_FOUND_MESSAGE = """
    {} is not in the script
 """
@@ -108,59 +110,6 @@ ULTRABOLD = "ULTRABOLD"
 HEAVY = "HEAVY"
 ULTRAHEAVY = "ULTRAHEAVY"
 
-RESAMPLING_ALGORITHMS = {
-    "nearest": Resampling.NEAREST,
-    "none": Resampling.NEAREST,
-    "lanczos": Resampling.LANCZOS,
-    "antialias": Resampling.LANCZOS,
-    "bilinear": Resampling.BILINEAR,
-    "linear": Resampling.BILINEAR,
-    "bicubic": Resampling.BICUBIC,
-    "cubic": Resampling.BICUBIC,
-    "box": Resampling.BOX,
-    "hamming": Resampling.HAMMING,
-}
-
-# Geometry: directions
-ORIGIN: Vector3D = np.array((0.0, 0.0, 0.0))
-"""The center of the coordinate system."""
-
-UP: Vector3D = np.array((0.0, 1.0, 0.0))
-"""One unit step in the positive Y direction."""
-
-DOWN: Vector3D = np.array((0.0, -1.0, 0.0))
-"""One unit step in the negative Y direction."""
-
-RIGHT: Vector3D = np.array((1.0, 0.0, 0.0))
-"""One unit step in the positive X direction."""
-
-LEFT: Vector3D = np.array((-1.0, 0.0, 0.0))
-"""One unit step in the negative X direction."""
-
-IN: Vector3D = np.array((0.0, 0.0, -1.0))
-"""One unit step in the negative Z direction."""
-
-OUT: Vector3D = np.array((0.0, 0.0, 1.0))
-"""One unit step in the positive Z direction."""
-
-# Geometry: axes
-X_AXIS: Vector3D = np.array((1.0, 0.0, 0.0))
-Y_AXIS: Vector3D = np.array((0.0, 1.0, 0.0))
-Z_AXIS: Vector3D = np.array((0.0, 0.0, 1.0))
-
-# Geometry: useful abbreviations for diagonals
-UL: Vector3D = UP + LEFT
-"""One step up plus one step left."""
-
-UR: Vector3D = UP + RIGHT
-"""One step up plus one step right."""
-
-DL: Vector3D = DOWN + LEFT
-"""One step down plus one step left."""
-
-DR: Vector3D = DOWN + RIGHT
-"""One step down plus one step right."""
-
 # Geometry
 START_X = 30
 START_Y = 20
@@ -188,8 +137,8 @@ DEFAULT_STROKE_WIDTH = 4
 DEFAULT_FONT_SIZE = 48
 SCALE_FACTOR_PER_FONT_POINT = 1 / 960
 
-# Mathematical constants
-PI = np.pi
+# Mathematical constants (pure Python, no numpy needed)
+PI = math.pi
 """The ratio of the circumference of a circle to its diameter."""
 
 TAU = 2 * PI
@@ -252,11 +201,109 @@ EPILOG = "Made with <3 by Manim Community developers."
 SHIFT_VALUE = 65505
 CTRL_VALUE = 65507
 
-CONTEXT_SETTINGS = Context.settings(
-    align_option_groups=True,
-    align_sections=True,
-    show_constraints=True,
+
+# Lazy-loaded constants: numpy vector constants, cloup Context, PIL Resampling
+# These are expensive to import and only needed when accessed.
+_LAZY_VECTOR_CONSTANTS: dict[str, tuple[float, ...]] | None = None
+_LAZY_RESAMPLING: dict[str, object] | None = None
+
+
+def _get_numpy_vectors():
+    """Lazily create numpy vector constants."""
+    global _LAZY_VECTOR_CONSTANTS  # noqa: PLW0603
+    if _LAZY_VECTOR_CONSTANTS is None:
+        import numpy as np  # noqa: PLC0415
+
+        _LAZY_VECTOR_CONSTANTS = {
+            "ORIGIN": np.array((0.0, 0.0, 0.0)),
+            "UP": np.array((0.0, 1.0, 0.0)),
+            "DOWN": np.array((0.0, -1.0, 0.0)),
+            "RIGHT": np.array((1.0, 0.0, 0.0)),
+            "LEFT": np.array((-1.0, 0.0, 0.0)),
+            "IN": np.array((0.0, 0.0, -1.0)),
+            "OUT": np.array((0.0, 0.0, 1.0)),
+            "X_AXIS": np.array((1.0, 0.0, 0.0)),
+            "Y_AXIS": np.array((0.0, 1.0, 0.0)),
+            "Z_AXIS": np.array((0.0, 0.0, 1.0)),
+        }
+        # Compute derived constants
+        _LAZY_VECTOR_CONSTANTS["UL"] = (
+            _LAZY_VECTOR_CONSTANTS["UP"] + _LAZY_VECTOR_CONSTANTS["LEFT"]
+        )
+        _LAZY_VECTOR_CONSTANTS["UR"] = (
+            _LAZY_VECTOR_CONSTANTS["UP"] + _LAZY_VECTOR_CONSTANTS["RIGHT"]
+        )
+        _LAZY_VECTOR_CONSTANTS["DL"] = (
+            _LAZY_VECTOR_CONSTANTS["DOWN"] + _LAZY_VECTOR_CONSTANTS["LEFT"]
+        )
+        _LAZY_VECTOR_CONSTANTS["DR"] = (
+            _LAZY_VECTOR_CONSTANTS["DOWN"] + _LAZY_VECTOR_CONSTANTS["RIGHT"]
+        )
+    return _LAZY_VECTOR_CONSTANTS
+
+
+_LAZY_VECTOR_NAMES = frozenset(
+    [
+        "ORIGIN",
+        "UP",
+        "DOWN",
+        "RIGHT",
+        "LEFT",
+        "IN",
+        "OUT",
+        "X_AXIS",
+        "Y_AXIS",
+        "Z_AXIS",
+        "UL",
+        "UR",
+        "DL",
+        "DR",
+    ]
 )
+
+_LAZY_RESAMPLING_NAMES = frozenset(["RESAMPLING_ALGORITHMS"])
+
+_LAZY_CONTEXT_NAMES = frozenset(["CONTEXT_SETTINGS"])
+
+
+def __getattr__(name: str):
+    """Lazily load constants that require numpy/cloup/PIL."""
+    if name in _LAZY_VECTOR_NAMES:
+        vectors = _get_numpy_vectors()
+        val = vectors[name]
+        globals()[name] = val
+        return val
+
+    if name in _LAZY_RESAMPLING_NAMES:
+        from PIL.Image import Resampling  # noqa: PLC0415
+
+        val = {
+            "nearest": Resampling.NEAREST,
+            "none": Resampling.NEAREST,
+            "lanczos": Resampling.LANCZOS,
+            "antialias": Resampling.LANCZOS,
+            "bilinear": Resampling.BILINEAR,
+            "linear": Resampling.BILINEAR,
+            "bicubic": Resampling.BICUBIC,
+            "cubic": Resampling.BICUBIC,
+            "box": Resampling.BOX,
+            "hamming": Resampling.HAMMING,
+        }
+        globals()[name] = val
+        return val
+
+    if name in _LAZY_CONTEXT_NAMES:
+        from cloup import Context  # noqa: PLC0415
+
+        val = Context.settings(
+            align_option_groups=True,
+            align_sections=True,
+            show_constraints=True,
+        )
+        globals()[name] = val
+        return val
+
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class RendererType(Enum):

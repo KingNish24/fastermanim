@@ -8,7 +8,7 @@ from typing import Any
 from manim.animation.transform import Restore
 from manim.mobject.mobject import Mobject
 
-from ..constants import *
+from ..constants import ORIGIN
 from .composition import LaggedStart
 
 

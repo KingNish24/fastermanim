@@ -49,7 +49,13 @@ from manim.mobject.mobject import Mobject
 from manim.mobject.text.numbers import DecimalNumber, Integer
 from manim.mobject.text.tex_mobject import MathTex, Tex
 
-from ..constants import *
+from ..constants import (
+    DOWN,
+    DR,
+    LEFT,
+    RIGHT,
+    MED_SMALL_BUFF,
+)
 from ..mobject.types.vectorized_mobject import VGroup, VMobject
 
 # TO DO : The following two functions are not used in this file.

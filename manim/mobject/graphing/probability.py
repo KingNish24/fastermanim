@@ -11,7 +11,14 @@ from typing import Any
 import numpy as np
 
 from manim import config, logger
-from manim.constants import *
+from manim.constants import (
+    DOWN,
+    LEFT,
+    RIGHT,
+    UP,
+    SMALL_BUFF,
+    MED_SMALL_BUFF,
+)
 from manim.mobject.geometry.polygram import Rectangle
 from manim.mobject.graphing.coordinate_systems import Axes
 from manim.mobject.svg.brace import Brace

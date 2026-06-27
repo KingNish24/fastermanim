@@ -49,7 +49,18 @@ from typing import TYPE_CHECKING, Any, Self, cast
 
 import numpy as np
 
-from manim.constants import *
+from manim.constants import (
+    ORIGIN,
+    LEFT,
+    OUT,
+    RIGHT,
+    UP,
+    TAU,
+    PI,
+    SMALL_BUFF,
+    DEFAULT_DOT_RADIUS,
+    DEFAULT_ARROW_TIP_LENGTH,
+)
 from manim.mobject.types.vectorized_mobject import VGroup, VMobject
 from manim.utils.color import BLACK, BLUE, RED, WHITE, ParsableManimColor
 from manim.utils.iterables import adjacent_pairs

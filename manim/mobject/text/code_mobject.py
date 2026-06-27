@@ -33,7 +33,7 @@ def _lazy_pygments():
 
     return highlight, HtmlFormatter, get_lexer_by_name, guess_lexer, guess_lexer_for_filename, get_all_styles
 
-from manim.constants import *
+from manim.constants import LEFT, UP, RIGHT
 from manim.mobject.geometry.arc import Dot
 from manim.mobject.geometry.shape_matchers import SurroundingRectangle
 from manim.mobject.types.vectorized_mobject import VGroup, VMobject

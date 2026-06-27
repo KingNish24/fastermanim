@@ -19,7 +19,15 @@ if TYPE_CHECKING:
 import numpy as np
 
 from manim import config
-from manim.constants import *
+from manim.constants import (
+    DOWN,
+    LEFT,
+    OUT,
+    RIGHT,
+    UP,
+    MED_SMALL_BUFF,
+    DEFAULT_ARROW_TIP_LENGTH,
+)
 from manim.mobject.geometry.line import Line
 from manim.mobject.graphing.scale import LinearBase, _ScaleBase
 from manim.mobject.text.numbers import DecimalNumber, Integer

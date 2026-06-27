@@ -52,10 +52,29 @@ The following modules contain the predefined color constants:
 
 from __future__ import annotations
 
-from . import AS2700, BS381, DVIPSNAMES, SVGNAMES, X11, XKCD
 from .core import *
 from .manim_colors import *
 
 _all_color_dict: dict[str, ManimColor] = {
     k: v for k, v in globals().items() if isinstance(v, ManimColor)
 }
+
+# --- Lazy palette module loading ---
+# Palette modules (AS2700, BS381, etc.) each define 100+ color constants
+# that are rarely needed in one-shot rendering. Defer import until accessed.
+
+_PALETTE_NAMES = ["AS2700", "BS381", "DVIPSNAMES", "SVGNAMES", "X11", "XKCD"]
+
+__all__ = sorted(
+    list(globals().keys()) + _PALETTE_NAMES,
+)
+
+
+def __getattr__(name: str):
+    if name in _PALETTE_NAMES:
+        import importlib  # noqa: PLC0415
+
+        mod = importlib.import_module(f"manim.utils.color.{name}")
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -34,7 +34,17 @@ from textwrap import dedent
 from typing import Any, Self
 
 from manim import config, logger
-from manim.constants import *
+from manim.constants import (
+    DOWN,
+    LEFT,
+    RIGHT,
+    UP,
+    SMALL_BUFF,
+    MED_LARGE_BUFF,
+    MED_SMALL_BUFF,
+    DEFAULT_FONT_SIZE,
+    SCALE_FACTOR_PER_FONT_POINT,
+)
 from manim.mobject.geometry.line import Line
 from manim.mobject.svg.svg_mobject import SVGMobject
 from manim.mobject.types.vectorized_mobject import VGroup, VMobject

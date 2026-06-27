@@ -17,10 +17,24 @@ from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
-from PIL.Image import Image
 
 from manim import config
-from manim.constants import *
+from manim.constants import (
+    CapStyleType,
+    DEFAULT_STROKE_WIDTH,
+    DL,
+    DOWN,
+    DR,
+    LEFT,
+    LineJointType,
+    ORIGIN,
+    OUT,
+    PI,
+    RIGHT,
+    UL,
+    UP,
+    UR,
+)
 from manim.mobject.mobject import Mobject
 from manim.utils.bezier import (
     bezier,
@@ -44,6 +58,7 @@ if TYPE_CHECKING:
     from typing import Self
 
     import numpy.typing as npt
+    from PIL.Image import Image
 
     from manim.type_aliases import (
         CubicBezierPath,

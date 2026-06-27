@@ -10,7 +10,15 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 
-from ...constants import *
+from ...constants import (
+    DEFAULT_POINT_DENSITY_1D,
+    DEFAULT_POINT_DENSITY_2D,
+    DEFAULT_STROKE_WIDTH,
+    LEFT,
+    ORIGIN,
+    RIGHT,
+    UP,
+)
 from ...mobject.mobject import Mobject
 from ...utils.bezier import interpolate
 from ...utils.color import (

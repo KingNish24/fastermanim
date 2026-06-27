@@ -58,7 +58,13 @@ from ..animation.fading import FadeIn, FadeOut
 from ..animation.movement import Homotopy
 from ..animation.transform import Transform
 from ..animation.updaters.update import UpdateFromFunc
-from ..constants import *
+from ..constants import (
+    RIGHT,
+    UP,
+    TAU,
+    SMALL_BUFF,
+    DEFAULT_STROKE_WIDTH,
+)
 from ..mobject.mobject import Mobject
 from ..mobject.types.vectorized_mobject import VGroup, VMobject
 from manim.type_aliases import Point3D, Point3DLike, Vector3DLike

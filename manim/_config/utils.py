@@ -24,8 +24,8 @@ from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
-from manim import constants
-from manim.constants import RendererType
+# RendererType is imported lazily inside the renderer property to avoid
+# pulling in numpy/cloup at import time.
 
 if TYPE_CHECKING:
     from enum import EnumMeta
@@ -131,6 +131,7 @@ def make_config_parser(
 
 
 def _determine_quality(qual: str) -> str:
+    from manim import constants  # noqa: PLC0415
     for quality, values in constants.QUALITIES.items():
         if values["flag"] is not None and values["flag"] == qual:
             return quality
@@ -615,7 +616,12 @@ class ManimConfig(MutableMapping):
             "renderer",
             "preview_command",
         ]:
-            setattr(self, key, parser["CLI"].get(key, fallback="", raw=True))
+            if key == "background_color":
+                # Bypass the background_color property setter to avoid
+                # importing ManimColor (and transitively numpy) at config init time.
+                self._d.__setitem__(key, parser["CLI"].get(key, fallback="", raw=True))
+            else:
+                setattr(self, key, parser["CLI"].get(key, fallback="", raw=True))
 
         # float keys
         for key in [
@@ -1126,7 +1132,14 @@ class ManimConfig(MutableMapping):
     @property
     def background_color(self) -> Any:
         """Background color of the scene (-c)."""
-        return self._d["background_color"]
+        val = self._d["background_color"]
+        # Lazily convert raw string to ManimColor on first access
+        if isinstance(val, str):
+            from manim.utils.color import ManimColor  # noqa: PLC0415
+
+            val = ManimColor(val)
+            self._d.__setitem__("background_color", val)
+        return val
 
     @background_color.setter
     def background_color(self, value: Any) -> None:
@@ -1222,6 +1235,8 @@ class ManimConfig(MutableMapping):
     @property
     def quality(self) -> str | None:
         """Video quality (-q)."""
+        from manim import constants  # noqa: PLC0415
+
         keys = ["pixel_width", "pixel_height", "frame_rate"]
         q = {k: self[k] for k in keys}
         for qual in constants.QUALITIES:
@@ -1233,6 +1248,8 @@ class ManimConfig(MutableMapping):
     def quality(self, value: str | None) -> None:
         if value is None:
             return
+        from manim import constants  # noqa: PLC0415
+
         if value not in constants.QUALITIES:
             raise KeyError(f"quality must be one of {list(constants.QUALITIES.keys())}")
         q = constants.QUALITIES[value]
@@ -1282,13 +1299,15 @@ class ManimConfig(MutableMapping):
         self._set_boolean("preprocess", value)
 
     @property
-    def renderer(self) -> RendererType:
+    def renderer(self):
         """The currently active renderer (Cairo)."""
         return self._d["renderer"]
 
     @renderer.setter
-    def renderer(self, value: str | RendererType) -> None:
+    def renderer(self, value):
         """The setter of the renderer property."""
+        from manim.constants import RendererType  # noqa: PLC0415
+
         if isinstance(value, str):
             value = value.lower()
         renderer = RendererType(value)
@@ -1725,6 +1744,16 @@ class ManimFrame(Mapping):
     def __len__(self) -> int:
         return len(self._OPTS)
 
+    def __getattr__(self, name: str) -> Any:
+        # Lazily resolve both config opts and direction constants (UP, DOWN, etc.)
+        # without eagerly importing numpy at module load time.
+        if name in self._OPTS:
+            return self._c[name]
+        constants = self._get_constants()
+        if name in constants:
+            return constants[name]
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+
     # make this truly immutable
     def __setattr__(self, attr: Any, val: Any) -> NoReturn:
         raise TypeError("'ManimFrame' object does not support item assignment")
@@ -1734,7 +1763,3 @@ class ManimFrame(Mapping):
 
     def __delitem__(self, key: Any) -> NoReturn:
         raise TypeError("'ManimFrame' object does not support item deletion")
-
-
-for opt in list(ManimFrame._OPTS) + list(ManimFrame._get_constants()):
-    setattr(ManimFrame, opt, property(lambda self, o=opt: self[o]))

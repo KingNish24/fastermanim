@@ -55,7 +55,7 @@ from ..animation.transform import ApplyMethod
 from ..camera.camera import Camera
 from ..camera.moving_camera import MovingCamera
 from ..camera.multi_camera import MultiCamera
-from ..constants import *
+from ..constants import UP, ORIGIN, RIGHT, DEFAULT_MOBJECT_TO_EDGE_BUFFER
 from ..mobject.types.image_mobject import ImageMobjectFromCamera
 from ..scene.moving_camera_scene import MovingCameraScene
 

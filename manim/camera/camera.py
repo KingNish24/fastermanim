@@ -27,7 +27,7 @@ from manim.type_aliases import (
 )
 
 from .. import config, logger
-from ..constants import *
+from ..constants import CapStyleType, LineJointType, ORIGIN, TAU
 from ..mobject.mobject import Mobject
 from ..mobject.types.point_cloud_mobject import PMobject
 from ..mobject.types.vectorized_mobject import VMobject

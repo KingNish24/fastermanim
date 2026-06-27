@@ -18,7 +18,22 @@ from typing import TYPE_CHECKING, Any, Self, TypeVar, overload
 import numpy as np
 
 from manim import config
-from manim.constants import *
+from manim.constants import (
+    DOWN,
+    ORIGIN,
+    DR,
+    LEFT,
+    RIGHT,
+    UR,
+    UP,
+    DL,
+    TAU,
+    DEGREES,
+    PI,
+    SMALL_BUFF,
+    MED_SMALL_BUFF,
+    DEFAULT_DOT_RADIUS,
+)
 from manim.mobject.geometry.arc import Circle, Dot
 from manim.mobject.geometry.line import Arrow, DashedLine, Line
 from manim.mobject.geometry.polygram import Polygon, Rectangle, RegularPolygon

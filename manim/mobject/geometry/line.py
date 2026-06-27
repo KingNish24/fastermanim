@@ -19,7 +19,17 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from manim import config
-from manim.constants import *
+from manim.constants import (
+    ORIGIN,
+    LEFT,
+    RIGHT,
+    UP,
+    DEGREES,
+    DEFAULT_DASH_LENGTH,
+    MED_SMALL_BUFF,
+    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
+    LARGE_BUFF,
+)
 from manim.mobject.geometry.arc import Arc, ArcBetweenPoints, Dot, TipableVMobject
 from manim.mobject.geometry.tips import ArrowTriangleFilledTip
 from manim.mobject.mobject import Mobject

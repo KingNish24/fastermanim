@@ -24,7 +24,24 @@ import numpy as np
 from manim.data_structures import MethodWithArgs
 
 from .. import config, logger
-from ..constants import *
+from ..constants import (
+    DEFAULT_MOBJECT_TO_EDGE_BUFFER,
+    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
+    DEGREES,
+    DL,
+    DOWN,
+    IN,
+    LEFT,
+    MED_SMALL_BUFF,
+    ORIGIN,
+    OUT,
+    PI,
+    RIGHT,
+    TAU,
+    UL,
+    UP,
+    UR,
+)
 from ..utils.color import (
     BLACK,
     WHITE,

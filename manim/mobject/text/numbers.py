@@ -9,7 +9,15 @@ from typing import Any, Self
 import numpy as np
 
 from manim import config
-from manim.constants import *
+from manim.constants import (
+    DOWN,
+    ORIGIN,
+    LEFT,
+    RIGHT,
+    UP,
+    RendererType,
+    DEFAULT_FONT_SIZE,
+)
 from manim.mobject.text.tex_mobject import MathTex, SingleStringMathTex, Tex
 from manim.mobject.text.text_mobject import Text
 from manim.mobject.types.vectorized_mobject import VMobject

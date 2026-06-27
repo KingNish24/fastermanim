@@ -35,7 +35,7 @@ from manim.mobject.mobject import Mobject
 from .. import config, logger
 from ..animation.animation import Animation, Wait, prepare_animation
 from ..camera.camera import Camera
-from ..constants import *
+from ..constants import DEFAULT_WAIT_TIME, ORIGIN
 from ..renderer.cairo_renderer import CairoRenderer
 from ..utils import space_ops
 from ..utils.exceptions import EndSceneEarlyException, RerunSceneException

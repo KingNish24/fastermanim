@@ -26,7 +26,15 @@ from ...animation.animation import Animation
 from ...animation.composition import AnimationGroup
 from ...animation.fading import FadeIn
 from ...animation.growing import GrowFromCenter
-from ...constants import *
+from ...constants import (
+    DOWN,
+    ORIGIN,
+    LEFT,
+    RIGHT,
+    UP,
+    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
+    DEFAULT_FONT_SIZE,
+)
 from ...mobject.types.vectorized_mobject import VMobject
 from ...utils.color import BLACK
 from ..svg.svg_mobject import VMobjectFromSVGPath
