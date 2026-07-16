@@ -80,6 +80,11 @@ global_options = option_group(
         help="Prefer faster render paths, including direct movie writing when possible.",
     ),
     option(
+        "--ultrafast/--no_ultrafast",
+        default=None,
+        help="Maximum speed: ultrafast x264 preset + direct stream. Overrides --faster.",
+    ),
+    option(
         "--preprocess/--no_preprocess",
         default=None,
         help=(

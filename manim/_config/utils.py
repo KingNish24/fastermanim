@@ -132,6 +132,7 @@ def make_config_parser(
 
 def _determine_quality(qual: str) -> str:
     from manim import constants  # noqa: PLC0415
+
     for quality, values in constants.QUALITIES.items():
         if values["flag"] is not None and values["flag"] == qual:
             return quality
@@ -264,6 +265,7 @@ class ManimConfig(MutableMapping):
         "disable_caching_warning",
         "dry_run",
         "faster",
+        "ultrafast",
         "ffmpeg_loglevel",
         "format",
         "flush_cache",
@@ -576,6 +578,7 @@ class ManimConfig(MutableMapping):
             "disable_caching_warning",
             "flush_cache",
             "faster",
+            "ultrafast",
             "preprocess",
             "custom_folders",
             "enable_gui",
@@ -732,6 +735,7 @@ class ManimConfig(MutableMapping):
             "write_all",
             "disable_caching",
             "faster",
+            "ultrafast",
             "preprocess",
             "format",
             "flush_cache",
@@ -1290,6 +1294,15 @@ class ManimConfig(MutableMapping):
         self._set_boolean("faster", value)
 
     @property
+    def ultrafast(self) -> bool:
+        """Whether to use maximum speed: ultrafast x264 preset + direct stream."""
+        return self._d["ultrafast"]
+
+    @ultrafast.setter
+    def ultrafast(self, value: bool) -> None:
+        self._set_boolean("ultrafast", value)
+
+    @property
     def preprocess(self) -> bool:
         """Whether to estimate the scene total frame count before rendering."""
         return self._d["preprocess"]
@@ -1752,7 +1765,9 @@ class ManimFrame(Mapping):
         constants = self._get_constants()
         if name in constants:
             return constants[name]
-        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+        raise AttributeError(
+            f"'{type(self).__name__}' object has no attribute '{name}'"
+        )
 
     # make this truly immutable
     def __setattr__(self, attr: Any, val: Any) -> NoReturn:

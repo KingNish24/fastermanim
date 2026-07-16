@@ -27,7 +27,7 @@ from manim.type_aliases import (
 )
 
 from .. import config, logger
-from ..constants import CapStyleType, LineJointType, ORIGIN, TAU
+from ..constants import ORIGIN, TAU, CapStyleType, LineJointType
 from ..mobject.mobject import Mobject
 from ..mobject.types.point_cloud_mobject import PMobject
 from ..mobject.types.vectorized_mobject import VMobject
@@ -284,18 +284,19 @@ class Camera:
             image = Image.open(path).convert(self.image_mode)
             # TODO, how to gracefully handle backgrounds
             # with different sizes?
-            self.background = np.array(image)[:height, :width]
-            self.background = self.background.astype(self.pixel_array_dtype)
+            self.background = np.ascontiguousarray(
+                np.array(image)[:height, :width], dtype=self.pixel_array_dtype
+            )
         else:
             background_rgba = color_to_int_rgba(
                 self.background_color,
                 self.background_opacity,
             )
-            self.background = np.zeros(
+            self.background = np.full(
                 (height, width, self.n_channels),
+                background_rgba,
                 dtype=self.pixel_array_dtype,
             )
-            self.background[:, :] = background_rgba
 
     def get_image(
         self, pixel_array: PixelArray | list | tuple | None = None
@@ -357,17 +358,18 @@ class Camera:
         convert_from_floats
             Whether or not to convert float values to proper RGB values, by default False
         """
-        converted_array: PixelArray = self.convert_pixel_array(
-            pixel_array, convert_from_floats
-        )
-        if not (
-            hasattr(self, "pixel_array")
-            and self.pixel_array.shape == converted_array.shape
+        if (
+            isinstance(pixel_array, np.ndarray)
+            and pixel_array.dtype == self.pixel_array_dtype
+            and not convert_from_floats
         ):
-            self.pixel_array: PixelArray = converted_array
+            src = pixel_array
         else:
-            # Set in place
-            self.pixel_array[:, :, :] = converted_array[:, :, :]
+            src = self.convert_pixel_array(pixel_array, convert_from_floats)
+        if not (hasattr(self, "pixel_array") and self.pixel_array.shape == src.shape):
+            self.pixel_array: PixelArray = np.array(src, dtype=self.pixel_array_dtype)
+        else:
+            np.copyto(self.pixel_array, src)
 
     def set_background(
         self, pixel_array: PixelArray | list | tuple, convert_from_floats: bool = False

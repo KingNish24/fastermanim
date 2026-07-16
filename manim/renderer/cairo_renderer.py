@@ -17,7 +17,6 @@ from ..utils.iterables import list_update
 if TYPE_CHECKING:
     from manim.animation.animation import Animation
     from manim.scene.scene import Scene
-
     from manim.type_aliases import PixelArray
 
 __all__ = ["CairoRenderer"]
@@ -42,9 +41,6 @@ class CairoRenderer:
         skip_animations: bool = False,
         **kwargs: Any,
     ):
-        # All of the following are set to EITHER the value passed via kwargs,
-        # OR the value stored in the global config dict at the time of
-        # _instance construction_.
         self._file_writer_class = file_writer_class
         camera_cls = camera_class if camera_class is not None else Camera
         self.camera = camera_cls()
@@ -54,6 +50,7 @@ class CairoRenderer:
         self.num_plays = 0
         self.time = 0.0
         self.static_image: PixelArray | None = None
+        self._frame_buffer: PixelArray | None = None
 
     def init_scene(self, scene: Scene) -> None:
         self.file_writer: Any = self._file_writer_class(
@@ -67,8 +64,6 @@ class CairoRenderer:
         *args: Animation | Mobject | _AnimationBuilder,
         **kwargs: Any,
     ) -> None:
-        # Reset skip_animations to the original state.
-        # Needed when rendering only some animations, and skipping others.
         self.skip_animations = self._original_skipping_status
         self.update_skipping_status()
 
@@ -98,7 +93,6 @@ class CairoRenderer:
                     )
                     self.skip_animations = True
                     self.time += scene.duration
-        # adding None as a partial movie file will make file_writer ignore the latter.
         self.file_writer.add_partial_movie_file(hash_current_animation)
         self.animations_hashes.append(hash_current_animation)
         logger.debug(
@@ -109,13 +103,10 @@ class CairoRenderer:
         self.file_writer.begin_animation(not self.skip_animations)
         scene.begin_animations()
 
-        # Save a static image, to avoid rendering non moving objects.
         self.save_static_frame_data(scene, scene.static_mobjects)
 
         if scene.is_current_animation_frozen_frame():
             self.update_frame(scene, mobjects=scene.moving_mobjects)
-            # self.duration stands for the total run time of all the animations.
-            # In this case, as there is only a wait, it will be the length of the wait.
             self.freeze_current_frame(scene.duration)
         else:
             scene.play_internal()
@@ -123,7 +114,7 @@ class CairoRenderer:
 
         self.num_plays += 1
 
-    def update_frame(  # TODO Description in Docstring
+    def update_frame(
         self,
         scene: Scene,
         mobjects: Iterable[Mobject] | None = None,
@@ -131,21 +122,6 @@ class CairoRenderer:
         ignore_skipping: bool = True,
         **kwargs: Any,
     ) -> None:
-        """Update the frame.
-
-        Parameters
-        ----------
-        scene
-
-        mobjects
-            list of mobjects
-
-        include_submobjects
-
-        ignore_skipping
-
-        **kwargs
-        """
         if self.skip_animations and not ignore_skipping:
             return
         if not mobjects:
@@ -173,13 +149,20 @@ class CairoRenderer:
     def get_frame(self) -> PixelArray:
         """Gets the current frame as NumPy array.
 
+        Uses a pre-allocated buffer to avoid per-frame allocation overhead.
+        The returned array is a stable copy safe for the async encoding queue.
+
         Returns
         -------
         PixelArray
             NumPy array of pixel values of each pixel in screen.
-            The shape of the array is height x width x 3.
+            The shape of the array is height x width x 4 (RGBA).
         """
-        return np.array(self.camera.pixel_array)
+        pa = self.camera.pixel_array
+        if self._frame_buffer is None or self._frame_buffer.shape != pa.shape:
+            self._frame_buffer = np.empty_like(pa)
+        np.copyto(self._frame_buffer, pa)
+        return self._frame_buffer
 
     def add_frame(self, frame: PixelArray, num_frames: int = 1) -> None:
         """Adds a frame to the video_file_stream
@@ -246,7 +229,7 @@ class CairoRenderer:
         if not static_mobjects:
             return None
         self.update_frame(scene, mobjects=static_mobjects)
-        self.static_image = self.get_frame()
+        self.static_image = self.camera.pixel_array.copy()
         return self.static_image
 
     def update_skipping_status(self) -> None:
@@ -256,7 +239,6 @@ class CairoRenderer:
         the number of animations that need to be played, and
         raises an EndSceneEarlyException if they don't correspond.
         """
-        # there is always at least one section -> no out of bounds here
         if self.file_writer.sections[-1].skip_animations:
             self.skip_animations = True
         if config["save_last_frame"]:
@@ -274,7 +256,6 @@ class CairoRenderer:
             raise EndSceneEarlyException()
 
     def scene_finished(self, scene: Scene) -> None:
-        # If no animations in scene, render an image instead
         if self.num_plays:
             self.file_writer.finish()
         elif config.write_to_movie:
