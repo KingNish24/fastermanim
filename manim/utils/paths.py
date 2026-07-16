@@ -138,12 +138,13 @@ def path_along_circles(
 
     """
     unit_axis = normalize(axis, fall_back=OUT)
+    detransform_matrix = rotation_matrix(-arc_angle, unit_axis)
 
     def path(
         start_points: Point3D_Array, end_points: Point3D_Array, alpha: float
     ) -> Point3D_Array:
         detransformed_end_points = circles_centers + np.dot(
-            end_points - circles_centers, rotation_matrix(-arc_angle, unit_axis).T
+            end_points - circles_centers, detransform_matrix.T
         )
         rot_matrix = rotation_matrix(alpha * arc_angle, unit_axis)
         return circles_centers + np.dot(
@@ -208,14 +209,15 @@ def path_along_arc(arc_angle: float, axis: Vector3DLike = OUT) -> PathFuncType:
     if abs(arc_angle) < STRAIGHT_PATH_THRESHOLD:
         return straight_path()
     unit_axis = normalize(axis, fall_back=OUT)
+    half_tan = 1.0 / np.tan(arc_angle / 2) if arc_angle != np.pi else None
 
     def path(
         start_points: Point3D_Array, end_points: Point3D_Array, alpha: float
     ) -> Point3D_Array:
         vects = end_points - start_points
         centers = start_points + 0.5 * vects
-        if arc_angle != np.pi:
-            centers += np.cross(unit_axis, vects / 2.0) / np.tan(arc_angle / 2)
+        if half_tan is not None:
+            centers += np.cross(unit_axis, vects / 2.0) * half_tan
         rot_matrix = rotation_matrix(alpha * arc_angle, unit_axis)
         return centers + np.dot(start_points - centers, rot_matrix.T)
 

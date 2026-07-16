@@ -257,7 +257,10 @@ def rotation_matrix(
     homogeneous: bool = False,
 ) -> np.ndarray:
     """Rotation in R^3 about a specified axis of rotation."""
-    axis = normalize(axis)
+    axis = np.asarray(axis, dtype=float)
+    norm = np.linalg.norm(axis)
+    if abs(norm - 1.0) > 1e-10:
+        axis = axis / norm
     c = np.cos(angle)
     s = np.sin(angle)
     kx, ky, kz = axis
@@ -370,7 +373,7 @@ def normalize(
 ) -> np.ndarray:
     norm = np.linalg.norm(vect)
     if norm > 0:
-        return np.array(vect) / norm
+        return np.asarray(vect) / norm
     else:
         return fall_back or np.zeros(len(vect))
 

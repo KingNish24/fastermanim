@@ -941,13 +941,14 @@ class Scene:
         # as soon as there's one that needs updating of
         # some kind per frame, return the list from that
         # point forward.
-        animation_mobjects = [anim.mobject for anim in animations]
+        animation_mobjects = {anim.mobject for anim in animations}
+        fg_set = set(self.foreground_mobjects)
         mobjects = self.get_mobject_family_members()
         for i, mob in enumerate(mobjects):
             update_possibilities = [
                 mob in animation_mobjects,
                 len(mob.get_family_updaters()) > 0,
-                mob in self.foreground_mobjects,
+                mob in fg_set,
             ]
             if any(update_possibilities):
                 return mobjects[i:]
@@ -1536,7 +1537,6 @@ class Scene:
             Whether the rendering should be skipped, by default False
         """
         assert self.animations is not None
-        self.duration = self.get_run_time(self.animations)
         self.time_progression = self._get_animation_time_progression(
             self.animations,
             self.duration,
@@ -1665,7 +1665,6 @@ class Scene:
             alpha = t / animation.run_time
             animation.interpolate(alpha)
         self.update_mobjects(dt)
-        self.update_meshes(dt)
         self.update_self(dt)
 
     def add_subcaption(

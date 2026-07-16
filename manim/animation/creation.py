@@ -240,7 +240,6 @@ class DrawBorderThenFill(Animation):
         )
         self.stroke_width = stroke_width
         self.stroke_color = stroke_color
-        self.outline = self.get_outline()
 
     def _typecheck_input(self, vmobject: VMobject) -> None:
         if not isinstance(vmobject, VMobject):

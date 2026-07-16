@@ -55,9 +55,9 @@ def binary_search(
     """
     lh = lower_bound
     rh = upper_bound
-    mh: float = np.mean(np.array([lh, rh]))
+    mh: float = (lh + rh) / 2.0
     while abs(rh - lh) > tolerance:
-        mh = np.mean(np.array([lh, rh]))
+        mh = (lh + rh) / 2.0
         lx, mx, rx = (function(h) for h in (lh, mh, rh))
         if lx == target:
             return lh

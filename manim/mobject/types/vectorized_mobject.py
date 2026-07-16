@@ -1858,26 +1858,23 @@ class VMobject(Mobject):
     def interpolate_color(
         self, mobject1: VMobject, mobject2: VMobject, alpha: float
     ) -> None:
-        attrs = [
-            "fill_rgbas",
-            "stroke_rgbas",
-            "background_stroke_rgbas",
-            "stroke_width",
-            "background_stroke_width",
-            "sheen_direction",
-            "sheen_factor",
-        ]
-        for attr in attrs:
-            setattr(
-                self,
-                attr,
-                interpolate(getattr(mobject1, attr), getattr(mobject2, attr), alpha),
-            )
-            if alpha == 1.0:
-                val = getattr(mobject2, attr)
-                if isinstance(val, np.ndarray):
-                    val = val.copy()
-                setattr(self, attr, val)
+        if alpha == 1.0:
+            self.fill_rgbas = mobject2.fill_rgbas.copy()
+            self.stroke_rgbas = mobject2.stroke_rgbas.copy()
+            self.background_stroke_rgbas = mobject2.background_stroke_rgbas.copy()
+            self.stroke_width = mobject2.stroke_width
+            self.background_stroke_width = mobject2.background_stroke_width
+            self.sheen_direction = mobject2.sheen_direction.copy()
+            self.sheen_factor = mobject2.sheen_factor
+            return
+        inv = 1.0 - alpha
+        self.fill_rgbas = inv * mobject1.fill_rgbas + alpha * mobject2.fill_rgbas
+        self.stroke_rgbas = inv * mobject1.stroke_rgbas + alpha * mobject2.stroke_rgbas
+        self.background_stroke_rgbas = inv * mobject1.background_stroke_rgbas + alpha * mobject2.background_stroke_rgbas
+        self.stroke_width = inv * mobject1.stroke_width + alpha * mobject2.stroke_width
+        self.background_stroke_width = inv * mobject1.background_stroke_width + alpha * mobject2.background_stroke_width
+        self.sheen_direction = inv * mobject1.sheen_direction + alpha * mobject2.sheen_direction
+        self.sheen_factor = inv * mobject1.sheen_factor + alpha * mobject2.sheen_factor
 
     def pointwise_become_partial(
         self,

@@ -12,6 +12,9 @@ from collections.abc import Callable, Iterable
 from functools import reduce
 from typing import TYPE_CHECKING, Any, Self
 
+if TYPE_CHECKING:
+    from ..mobject.types.image_mobject import AbstractImageMobject
+
 import cairo
 import numpy as np
 import numpy.typing as npt
@@ -36,10 +39,6 @@ from ..utils.family import extract_mobject_family_members
 from ..utils.images import get_full_raster_image_path
 from ..utils.iterables import list_difference_update
 from ..utils.space_ops import angle_of_vector
-
-if TYPE_CHECKING:
-    from ..mobject.types.image_mobject import AbstractImageMobject
-
 
 LINE_JOIN_MAP = {
     LineJointType.AUTO: None,  # TODO: this could be improved
@@ -147,11 +146,22 @@ class Camera:
 
         self.rgb_max_val = np.iinfo(self.pixel_array_dtype).max
         self.pixel_array_to_cairo_context: dict[int, cairo.Context] = {}
+        self._back_buffer: PixelArray | None = None
 
         # Contains the correct method to process a list of Mobjects of the
         # corresponding class.  If a Mobject is not an instance of a class in
         # this dict (or an instance of a class that inherits from a class in
         # this dict), then it cannot be rendered.
+        from ..mobject.types.image_mobject import AbstractImageMobject
+
+        self.display_funcs: dict[
+            type[Mobject], Callable[[list[Mobject], PixelArray], Any]
+        ] = {
+            VMobject: self.display_multiple_vectorized_mobjects,  # type: ignore[dict-item]
+            PMobject: self.display_multiple_point_cloud_mobjects,  # type: ignore[dict-item]
+            AbstractImageMobject: self.display_multiple_image_mobjects,  # type: ignore[dict-item]
+            Mobject: lambda batch, pa: batch,  # Do nothing
+        }
 
         self.init_background()
         self.resize_frame_shape()
@@ -211,16 +221,6 @@ class Camera:
         :exc:`TypeError`
             When mobject is not an instance of a class that can be rendered.
         """
-        from ..mobject.types.image_mobject import AbstractImageMobject
-
-        self.display_funcs: dict[
-            type[Mobject], Callable[[list[Mobject], PixelArray], Any]
-        ] = {
-            VMobject: self.display_multiple_vectorized_mobjects,  # type: ignore[dict-item]
-            PMobject: self.display_multiple_point_cloud_mobjects,  # type: ignore[dict-item]
-            AbstractImageMobject: self.display_multiple_image_mobjects,  # type: ignore[dict-item]
-            Mobject: lambda batch, pa: batch,  # Do nothing
-        }
         # We have to check each type in turn because we are dealing with
         # super classes.  For example, if square = Square(), then
         # type(square) != VMobject, but isinstance(square, VMobject) == True.
@@ -440,6 +440,12 @@ class Camera:
         """
         self.set_pixel_array(self.background)
         return self
+
+    def swap_buffers(self) -> None:
+        """Swap the front (read) and back (write) buffers."""
+        if self._back_buffer is None or self._back_buffer.shape != self.pixel_array.shape:
+            self._back_buffer = np.empty_like(self.pixel_array)
+        self._back_buffer, self.pixel_array = self.pixel_array, self._back_buffer
 
     def set_frame_to_background(self, background: PixelArray) -> None:
         self.set_pixel_array(background)
@@ -812,9 +818,7 @@ class Camera:
             vmobject,
         )
         ctx.set_line_width(
-            width
-            * self.cairo_line_width_multiple
-            * (self.frame_width / self.frame_width),
+            width * self.cairo_line_width_multiple,
             # This ensures lines have constant width as you zoom in on them.
         )
         if vmobject.joint_type != LineJointType.AUTO:
@@ -1100,7 +1104,7 @@ class Camera:
         """
         if not np.any(points > self.max_allowable_norm):
             return points
-        norms = np.apply_along_axis(np.linalg.norm, 1, points)
+        norms = np.linalg.norm(points, axis=1)
         violator_indices = norms > self.max_allowable_norm
         violators = points[violator_indices, :]
         violator_norms = norms[violator_indices]
