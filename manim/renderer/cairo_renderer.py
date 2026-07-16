@@ -116,10 +116,10 @@ class CairoRenderer:
         self.add_frame(self.get_frame())
 
     def get_frame(self) -> PixelArray:
-        """Gets the current frame as a reference to the camera's pixel buffer.
+        """Gets the current frame as a fresh NumPy array copy.
 
-        Double-buffering ensures the writer thread reads from a stable buffer
-        while the main thread renders into the other one (via swap_buffers).
+        Each call returns an independent buffer so the async encoding
+        queue never sees a stale/overwritten frame.
 
         Returns
         -------
@@ -127,7 +127,7 @@ class CairoRenderer:
             NumPy array of pixel values of each pixel in screen.
             The shape of the array is height x width x 4 (RGBA).
         """
-        return self.camera.pixel_array
+        return self.camera.pixel_array.copy()
 
     def add_frame(self, frame: PixelArray, num_frames: int = 1) -> None:
         """Adds a frame to the video_file_stream
