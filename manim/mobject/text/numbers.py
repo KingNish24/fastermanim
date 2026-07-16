@@ -10,13 +10,13 @@ import numpy as np
 
 from manim import config
 from manim.constants import (
+    DEFAULT_FONT_SIZE,
     DOWN,
-    ORIGIN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     RendererType,
-    DEFAULT_FONT_SIZE,
 )
 from manim.mobject.text.tex_mobject import MathTex, SingleStringMathTex, Tex
 from manim.mobject.text.text_mobject import Text

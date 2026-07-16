@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
 
-from manim._config import config
 from manim.mobject.geometry.arc import Arc
 
 
@@ -27,13 +26,13 @@ from ...animation.composition import AnimationGroup
 from ...animation.fading import FadeIn
 from ...animation.growing import GrowFromCenter
 from ...constants import (
+    DEFAULT_FONT_SIZE,
+    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
     DOWN,
-    ORIGIN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
-    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
-    DEFAULT_FONT_SIZE,
 )
 from ...mobject.types.vectorized_mobject import VMobject
 from ...utils.color import BLACK

@@ -5,8 +5,6 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from manim.utils.hashing import get_hash_from_play_call
-
 from .. import config, logger
 from ..camera.camera import Camera
 from ..mobject.mobject import Mobject, _AnimationBuilder
@@ -46,11 +44,9 @@ class CairoRenderer:
         self.camera = camera_cls()
         self._original_skipping_status = skip_animations
         self.skip_animations = skip_animations
-        self.animations_hashes: list[str | None] = []
         self.num_plays = 0
         self.time = 0.0
         self.static_image: PixelArray | None = None
-        self._frame_buffer: PixelArray | None = None
 
     def init_scene(self, scene: Scene) -> None:
         self.file_writer: Any = self._file_writer_class(
@@ -71,34 +67,7 @@ class CairoRenderer:
 
         if self.skip_animations:
             logger.debug(f"Skipping animation {self.num_plays}")
-            hash_current_animation = None
             self.time += scene.duration
-        else:
-            if config["disable_caching"] or config["faster"]:
-                if config["disable_caching"] and not config["faster"]:
-                    logger.info("Caching disabled.")
-                hash_current_animation = f"uncached_{self.num_plays:05}"
-            else:
-                assert scene.animations is not None
-                hash_current_animation = get_hash_from_play_call(
-                    scene,
-                    self.camera,
-                    scene.animations,
-                    scene.mobjects,
-                )
-                if self.file_writer.is_already_cached(hash_current_animation):
-                    logger.info(
-                        f"Animation {self.num_plays} : Using cached data (hash : %(hash_current_animation)s)",
-                        {"hash_current_animation": hash_current_animation},
-                    )
-                    self.skip_animations = True
-                    self.time += scene.duration
-        self.file_writer.add_partial_movie_file(hash_current_animation)
-        self.animations_hashes.append(hash_current_animation)
-        logger.debug(
-            "List of the first few animation hashes of the scene: %(h)s",
-            {"h": str(self.animations_hashes[:5])},
-        )
 
         self.file_writer.begin_animation(not self.skip_animations)
         scene.begin_animations()
@@ -147,10 +116,10 @@ class CairoRenderer:
         self.add_frame(self.get_frame())
 
     def get_frame(self) -> PixelArray:
-        """Gets the current frame as NumPy array.
+        """Gets the current frame as a fresh NumPy array copy.
 
-        Uses a pre-allocated buffer to avoid per-frame allocation overhead.
-        The returned array is a stable copy safe for the async encoding queue.
+        Each call returns an independent buffer so the async encoding
+        queue never sees a stale/overwritten frame.
 
         Returns
         -------
@@ -158,11 +127,7 @@ class CairoRenderer:
             NumPy array of pixel values of each pixel in screen.
             The shape of the array is height x width x 4 (RGBA).
         """
-        pa = self.camera.pixel_array
-        if self._frame_buffer is None or self._frame_buffer.shape != pa.shape:
-            self._frame_buffer = np.empty_like(pa)
-        np.copyto(self._frame_buffer, pa)
-        return self._frame_buffer
+        return self.camera.pixel_array.copy()
 
     def add_frame(self, frame: PixelArray, num_frames: int = 1) -> None:
         """Adds a frame to the video_file_stream

@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from manim.data_structures import MethodWithArgs
-from .. import config
+
 from ..animation.animation import Animation
 from ..constants import (
     DEFAULT_POINTWISE_FUNCTION_RUN_TIME,
@@ -47,8 +47,9 @@ from ..utils.paths import path_along_arc, path_along_circles
 from ..utils.rate_functions import smooth, squish_rate_func
 
 if TYPE_CHECKING:
-    from ..scene.scene import Scene
     from manim.type_aliases import Point3DLike, Point3DLike_Array
+
+    from ..scene.scene import Scene
 
 
 class Transform(Animation):

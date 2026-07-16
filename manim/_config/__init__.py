@@ -45,6 +45,7 @@ def _ensure_config():
     global __config, _config_initialized
     if not _config_initialized:
         import logging
+
         from .utils import ManimConfig
         parser = _ensure_parser()
         # NOTE: parse_cli_ctx is deferred to _ensure_cli_ctx to avoid

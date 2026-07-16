@@ -93,7 +93,7 @@ else:
             in a cell and evaluate it. Then, a typical Jupyter notebook cell for Manim
             could look as follows::
 
-                %%manim -v WARNING --disable_caching -qm BannerExample
+                %%manim -v WARNING -qm BannerExample
 
                 config.media_width = "75%"
                 config.media_embed = True

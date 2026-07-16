@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+
 from manim.utils.parameter_parsing import flatten_iterable_parameters
 
 from ..mobject.mobject import _AnimationBuilder
@@ -16,14 +17,10 @@ import os
 import platform
 import random
 import threading
-import time
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Queue
-
-from manim.scene.section import DefaultSectionType
-
-from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -31,13 +28,13 @@ import numpy as np
 from manim import __version__
 from manim.data_structures import MethodWithArgs
 from manim.mobject.mobject import Mobject
+from manim.scene.section import DefaultSectionType
 
 from .. import config, logger
 from ..animation.animation import Animation, Wait, prepare_animation
 from ..camera.camera import Camera
 from ..constants import DEFAULT_WAIT_TIME, ORIGIN
 from ..renderer.cairo_renderer import CairoRenderer
-from ..utils import space_ops
 from ..utils.exceptions import EndSceneEarlyException, RerunSceneException
 from ..utils.family import extract_mobject_family_members
 from ..utils.file_ops import open_media_file
@@ -45,11 +42,9 @@ from ..utils.iterables import list_difference_update, list_update
 from ..utils.module_ops import scene_classes_from_file
 
 if TYPE_CHECKING:
-    from types import FrameType
     from typing import Self, TypeAlias
 
     from manim.type_aliases import Point3D
-    from tqdm import tqdm
 
     SceneInteractAction: TypeAlias = (
         MethodWithArgs | "SceneInteractContinue" | "SceneInteractRerun"
@@ -142,7 +137,7 @@ class _UnifiedTqdmProgress:
         self._times = iter(times)
         self._progress_bar = progress_bar
 
-    def __iter__(self) -> "_UnifiedTqdmProgress":
+    def __iter__(self) -> _UnifiedTqdmProgress:
         return self
 
     def __next__(self) -> float:
@@ -1241,8 +1236,8 @@ class Scene:
         from manim.mobject.svg.svg_mobject import SVGMobject
         from manim.mobject.text.tex_mobject import (
             SingleStringMathTex,
-            drain_preprocess_tex_jobs,
             _preprocess_placeholder_svg_file,
+            drain_preprocess_tex_jobs,
         )
         from manim.utils.tex_file_writing import delete_nonsvg_files, tex_to_svg_file
 

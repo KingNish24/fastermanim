@@ -18,22 +18,17 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
-from manim import config
 from manim.constants import (
-    CapStyleType,
     DEFAULT_STROKE_WIDTH,
-    DL,
-    DOWN,
-    DR,
     LEFT,
-    LineJointType,
     ORIGIN,
     OUT,
     PI,
     RIGHT,
     UL,
     UP,
-    UR,
+    CapStyleType,
+    LineJointType,
 )
 from manim.mobject.mobject import Mobject
 from manim.utils.bezier import (

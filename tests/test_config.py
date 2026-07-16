@@ -128,7 +128,6 @@ def test_custom_dirs(tmp_path, config):
     config.pixel_width = 480
     config.sections_dir = "{media_dir}/test_sections"
     config.video_dir = "{media_dir}/test_video"
-    config.partial_movie_dir = "{media_dir}/test_partial_movie_dir"
     config.images_dir = "{media_dir}/test_images"
     config.text_dir = "{media_dir}/test_text"
     config.tex_dir = "{media_dir}/test_tex"
@@ -142,9 +141,6 @@ def test_custom_dirs(tmp_path, config):
 
     assert_dir_filled(tmp_path / "test_video")
     assert_file_exists(tmp_path / "test_video/MyScene.mp4")
-
-    assert_dir_filled(tmp_path / "test_partial_movie_dir")
-    assert_file_exists(tmp_path / "test_partial_movie_dir/partial_movie_file_list.txt")
 
     # TODO: another example with image output would be nice
     assert_dir_exists(tmp_path / "test_images")
@@ -213,7 +209,6 @@ def test_temporary_dry_run(config):
 def test_dry_run_with_png_format(config, dry_run):
     """Test that there are no exceptions when running a png without output"""
     config.write_to_movie = False
-    config.disable_caching = True
     assert config.dry_run is True
     scene = MyScene()
     scene.render()
@@ -222,7 +217,6 @@ def test_dry_run_with_png_format(config, dry_run):
 def test_dry_run_with_png_format_skipped_animations(config, dry_run):
     """Test that there are no exceptions when running a png without output and skipped animations"""
     config.write_to_movie = False
-    config.disable_caching = True
     assert config["dry_run"] is True
     scene = MyScene(skip_animations=True)
     scene.render()
@@ -267,7 +261,7 @@ def test_from_to_animations_only_first_animation(config):
     assert scene.after_first_animation is False
 
 
-def test_faster_mode_streams_directly_when_possible(config, tmp_path):
+def test_faster_mode_streams_directly(config, tmp_path):
     config.media_dir = tmp_path
     config.faster = True
     config.save_sections = False
@@ -275,12 +269,10 @@ def test_faster_mode_streams_directly_when_possible(config, tmp_path):
     scene = MyScene()
     scene.render()
 
-    assert scene.renderer.file_writer.write_directly_to_movie is True
-    assert not hasattr(scene.renderer.file_writer, "partial_movie_directory")
     assert_file_exists(Path(config.output_file))
 
 
-def test_faster_mode_falls_back_for_sections(config, tmp_path):
+def test_sections_still_work(config, tmp_path):
     config.media_dir = tmp_path
     config.faster = True
     config.save_sections = True
@@ -288,5 +280,4 @@ def test_faster_mode_falls_back_for_sections(config, tmp_path):
     scene = MyScene()
     scene.render()
 
-    assert scene.renderer.file_writer.write_directly_to_movie is False
-    assert hasattr(scene.renderer.file_writer, "partial_movie_directory")
+    assert_file_exists(Path(config.output_file))

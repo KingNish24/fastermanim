@@ -1,9 +1,10 @@
+import pytest
+
 from manim.constants import LEFT
 from manim.mobject.graphing.probability import BarChart
 from manim.mobject.text.tex_mobject import MathTex
 from manim.utils.color import BLUE, GREEN, RED, WHITE, YELLOW
 from manim.utils.testing.frames_comparison import frames_comparison
-import pytest
 
 __module_test__ = "probability"
 

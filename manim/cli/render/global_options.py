@@ -69,12 +69,6 @@ global_options = option_group(
         "config file to define the output folder structure.",
     ),
     option(
-        "--disable_caching",
-        is_flag=True,
-        default=None,
-        help="Disable the use of the cache (still generates cache files).",
-    ),
-    option(
         "--faster/--no_faster",
         default=None,
         help="Prefer faster render paths, including direct movie writing when possible.",
@@ -91,12 +85,6 @@ global_options = option_group(
             "Estimate total frames during a preprocessing pass and use one "
             "unified progress bar across scenes."
         ),
-    ),
-    option(
-        "--flush_cache",
-        is_flag=True,
-        help="Remove cached partial movie files.",
-        default=None,
     ),
     option("--tex_template", help="Specify a custom TeX template file.", default=None),
     option(

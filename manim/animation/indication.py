@@ -49,6 +49,7 @@ from manim.mobject.geometry.line import Line
 from manim.mobject.geometry.polygram import Rectangle
 from manim.mobject.geometry.shape_matchers import SurroundingRectangle
 from manim.scene.scene import Scene
+from manim.type_aliases import Point3D, Point3DLike, Vector3DLike
 
 from .. import config
 from ..animation.animation import Animation
@@ -59,15 +60,14 @@ from ..animation.movement import Homotopy
 from ..animation.transform import Transform
 from ..animation.updaters.update import UpdateFromFunc
 from ..constants import (
-    RIGHT,
-    UP,
-    TAU,
-    SMALL_BUFF,
     DEFAULT_STROKE_WIDTH,
+    RIGHT,
+    SMALL_BUFF,
+    TAU,
+    UP,
 )
 from ..mobject.mobject import Mobject
 from ..mobject.types.vectorized_mobject import VGroup, VMobject
-from manim.type_aliases import Point3D, Point3DLike, Vector3DLike
 from ..utils.bezier import interpolate, inverse_interpolate
 from ..utils.color import GREY, YELLOW, ParsableManimColor
 from ..utils.rate_functions import RateFunction, smooth, there_and_back, wiggle

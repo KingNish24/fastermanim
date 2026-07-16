@@ -55,9 +55,6 @@ class DummySceneFileWriter(SceneFileWriter):
     def init_output_directories(self, scene_name: str) -> None:
         pass
 
-    def add_partial_movie_file(self, hash_animation: str | None) -> None:
-        pass
-
     def begin_animation(
         self, allow_write: bool = True, file_path: StrPath | None = None
     ) -> Any:
@@ -66,18 +63,7 @@ class DummySceneFileWriter(SceneFileWriter):
     def end_animation(self, allow_write: bool = False) -> None:
         pass
 
-    def combine_to_movie(self) -> None:
-        pass
-
-    def combine_to_section_videos(self) -> None:
-        pass
-
-    def clean_cache(self) -> None:
-        pass
-
-    def write_frame(
-        self, frame_or_renderer: PixelArray, num_frames: int = 1
-    ) -> None:
+    def write_frame(self, frame_or_renderer: PixelArray, num_frames: int = 1) -> None:
         self.i += 1
 
 

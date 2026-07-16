@@ -27,10 +27,5 @@ def using_temp_config(tmpdir, standard_config):
 
 
 @pytest.fixture
-def disabling_caching(config):
-    config.disable_caching = True
-
-
-@pytest.fixture
 def infallible_scenes_path():
     return Path(__file__).parent / "infallible_scenes.py"

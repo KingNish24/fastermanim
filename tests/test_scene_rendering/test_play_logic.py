@@ -6,17 +6,13 @@ from unittest.mock import Mock
 import pytest
 
 from manim import (
-    Dot,
-    Mobject,
     Scene,
     ValueTracker,
-    Wait,
     np,
 )
 
 from .simple_scenes import (
     SceneForFrozenFrameTests,
-    SceneWithMultipleCalls,
     SceneWithNonStaticWait,
     SceneWithSceneUpdater,
     SceneWithStaticWait,
@@ -25,7 +21,7 @@ from .simple_scenes import (
 
 
 @pytest.mark.parametrize("frame_rate", argvalues=[15, 30, 60])
-def test_t_values(config, using_temp_config, disabling_caching, frame_rate):
+def test_t_values(config, using_temp_config, frame_rate):
     """Test that the framerate corresponds to the number of t values generated"""
     config.frame_rate = frame_rate
     scene = SquareToCircle()
@@ -42,7 +38,7 @@ def test_t_values(config, using_temp_config, disabling_caching, frame_rate):
     sys.version_info < (3, 8),
     reason="Mock object has a different implementation in python 3.7, which makes it broken with this logic.",
 )
-def test_t_values_with_skip_animations(using_temp_config, disabling_caching):
+def test_t_values_with_skip_animations(using_temp_config):
     """Test the behaviour of scene.skip_animations"""
     scene = SquareToCircle()
     scene.update_to_time = Mock()
@@ -55,7 +51,7 @@ def test_t_values_with_skip_animations(using_temp_config, disabling_caching):
     )
 
 
-def test_static_wait_detection(using_temp_config, disabling_caching):
+def test_static_wait_detection(using_temp_config):
     """Test if a static wait (wait that freeze the frame) is correctly detected"""
     scene = SceneWithStaticWait()
     scene.render()
@@ -64,7 +60,7 @@ def test_static_wait_detection(using_temp_config, disabling_caching):
     assert scene.is_current_animation_frozen_frame()
 
 
-def test_non_static_wait_detection(using_temp_config, disabling_caching):
+def test_non_static_wait_detection(using_temp_config):
     scene = SceneWithNonStaticWait()
     scene.render()
     assert not scene.animations[0].is_static_wait
@@ -75,26 +71,11 @@ def test_non_static_wait_detection(using_temp_config, disabling_caching):
     assert not scene.is_current_animation_frozen_frame()
 
 
-def test_frozen_frame(using_temp_config, disabling_caching):
+def test_frozen_frame(using_temp_config):
     scene = SceneForFrozenFrameTests()
     scene.render()
     assert scene.mobject_update_count == 0
     assert scene.scene_update_count == 0
-
-
-def test_t_values_with_cached_data(config, using_temp_config):
-    """Test the proper generation and use of the t values when an animation is cached."""
-    config.faster = False
-    scene = SceneWithMultipleCalls()
-    # Mocking the file_writer will skip all the writing process.
-    scene.renderer.file_writer = Mock(scene.renderer.file_writer)
-    scene.renderer.update_skipping_status = Mock()
-    # Simulate that all animations are cached.
-    scene.renderer.file_writer.is_already_cached.return_value = True
-    scene.update_to_time = Mock()
-
-    scene.render()
-    assert scene.update_to_time.call_count == 10
 
 
 def test_t_values_save_last_frame(config, using_temp_config):

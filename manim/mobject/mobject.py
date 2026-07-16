@@ -27,7 +27,6 @@ from .. import config, logger
 from ..constants import (
     DEFAULT_MOBJECT_TO_EDGE_BUFFER,
     DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
-    DEGREES,
     DL,
     DOWN,
     IN,
@@ -35,12 +34,9 @@ from ..constants import (
     MED_SMALL_BUFF,
     ORIGIN,
     OUT,
-    PI,
     RIGHT,
     TAU,
-    UL,
     UP,
-    UR,
 )
 from ..utils.color import (
     BLACK,

@@ -23,13 +23,13 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from manim.constants import (
+    DL,
     DOWN,
     DR,
     RIGHT,
-    UR,
-    UL,
-    DL,
     TAU,
+    UL,
+    UR,
 )
 from manim.mobject.geometry.arc import ArcBetweenPoints
 from manim.mobject.types.vectorized_mobject import VGroup, VMobject

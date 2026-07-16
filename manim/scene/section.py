@@ -49,8 +49,6 @@ class Section:
             Human readable, non-unique name for this section.
         skip_animations
             Skip rendering the animations in this section when ``True``.
-        partial_movie_files
-            Animations belonging to this section.
 
     See Also
     --------
@@ -66,18 +64,6 @@ class Section:
         self.video: str | None = video
         self.name = name
         self.skip_animations = skip_animations
-        self.partial_movie_files: list[str | None] = []
-
-    def is_empty(self) -> bool:
-        """Check whether this section is empty.
-
-        Note that animations represented by ``None`` are also counted.
-        """
-        return len(self.partial_movie_files) == 0
-
-    def get_clean_partial_movie_files(self) -> list[str]:
-        """Return all partial movie files that are not ``None``."""
-        return [el for el in self.partial_movie_files if el is not None]
 
     def get_dict(self, sections_dir: Path) -> dict[str, Any]:
         """Get dictionary representation with metadata of output video.

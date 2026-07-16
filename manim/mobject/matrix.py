@@ -53,8 +53,8 @@ from ..constants import (
     DOWN,
     DR,
     LEFT,
-    RIGHT,
     MED_SMALL_BUFF,
+    RIGHT,
 )
 from ..mobject.types.vectorized_mobject import VGroup, VMobject
 

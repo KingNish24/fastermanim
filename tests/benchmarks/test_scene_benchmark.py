@@ -7,10 +7,8 @@ from __future__ import annotations
 import subprocess
 import sys
 
-import pytest
-
 from manim import *  # noqa: F401,F403
-from manim import config, tempconfig
+from manim import tempconfig
 
 
 def test_scene_creation(benchmark):

@@ -15,8 +15,9 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 import numpy as np
 
 if TYPE_CHECKING:
-    import networkx as nx
     from typing import TypeAlias
+
+    import networkx as nx
 
     from manim.scene.scene import Scene
     from manim.type_aliases import Point3D, Point3DLike

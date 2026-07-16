@@ -13,8 +13,9 @@ from ..constants import OUT, PI, TAU
 from ..utils.rate_functions import linear
 
 if TYPE_CHECKING:
-    from ..mobject.mobject import Mobject
     from manim.type_aliases import Point3DLike, Vector3DLike
+
+    from ..mobject.mobject import Mobject
 
 
 class Rotating(Animation):

@@ -32,7 +32,6 @@ def set_test_scene(scene_object: type[Scene], module_name: str, config):
 
     """
     config["write_to_movie"] = False
-    config["disable_caching"] = True
     config["format"] = "png"
     config["pixel_height"] = 480
     config["pixel_width"] = 854

@@ -20,13 +20,13 @@ import numpy as np
 
 from manim import config
 from manim.constants import (
+    DEFAULT_ARROW_TIP_LENGTH,
     DOWN,
     LEFT,
+    MED_SMALL_BUFF,
     OUT,
     RIGHT,
     UP,
-    MED_SMALL_BUFF,
-    DEFAULT_ARROW_TIP_LENGTH,
 )
 from manim.mobject.geometry.line import Line
 from manim.mobject.graphing.scale import LinearBase, _ScaleBase

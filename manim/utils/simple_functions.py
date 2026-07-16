@@ -10,12 +10,12 @@ __all__ = [
 ]
 
 
+import math
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Any, Protocol, TypeVar
 
 import numpy as np
-import math
 
 
 def binary_search(

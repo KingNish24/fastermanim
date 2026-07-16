@@ -11,7 +11,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from manim.type_aliases import Vector3D
+    pass
 
 __all__ = [
     "SCENE_NOT_FOUND_MESSAGE",

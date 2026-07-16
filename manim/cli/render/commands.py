@@ -17,10 +17,8 @@ from typing import Any
 
 import cloup
 
-from manim import __version__
 from manim._config import (
     config,
-    console,
     error_console,
     logger,
     tempconfig,

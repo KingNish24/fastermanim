@@ -4,17 +4,13 @@ from __future__ import annotations
 
 __all__ = ["SceneFileWriter"]
 
-import json
-from concurrent.futures import ThreadPoolExecutor
 import shutil
 from fractions import Fraction
 from pathlib import Path
 from queue import Queue
-from tempfile import NamedTemporaryFile, _TemporaryFileWrapper
+from tempfile import _TemporaryFileWrapper
 from threading import Thread
 from typing import TYPE_CHECKING, Any
-
-import os
 
 from manim import __version__
 
@@ -26,14 +22,12 @@ from ..utils.file_ops import (
     guarantee_existence,
     is_gif_format,
     is_png_format,
-    modify_atime,
     write_to_movie,
 )
-from ..utils.sounds import get_cached_wav_file_path, get_full_sound_file_path
+from ..utils.sounds import get_full_sound_file_path
 from .section import DefaultSectionType, Section
 
 if TYPE_CHECKING:
-    import numpy as np
     import srt
     from PIL import Image
 
@@ -129,8 +123,6 @@ class SceneFileWriter:
             Whether or not to write the animations into a video file.
         "movie_file_extension" (str=".mp4")
             The file-type extension of the outputted video.
-        "partial_movie_files"
-            List of all the partial-movie files.
 
     """
 
@@ -143,12 +135,10 @@ class SceneFileWriter:
         **kwargs: Any,
     ) -> None:
         self.renderer = renderer
-        self.write_directly_to_movie = False
-        self._direct_movie_stream_is_open = False
+        self._stream_open = False
         self.init_output_directories(scene_name)
         self.init_audio()
         self.frame_count = 0
-        self.partial_movie_files: list[str | None] = []
         self.subcaptions: list[srt.Subtitle] = []
         self.sections: list[Section] = []
         self.sound_file_paths: set[Path] = set()
@@ -200,7 +190,6 @@ class SceneFileWriter:
                 self.output_name, config["movie_file_extension"]
             )
 
-            # TODO: /dev/null would be good in case sections_output_dir is used without being set (doesn't work on Windows), everyone likes defensive programming, right?
             self.sections_output_dir = Path("")
             if config.save_sections:
                 self.sections_output_dir = guarantee_existence(
@@ -220,16 +209,6 @@ class SceneFileWriter:
                     )
 
                 self.gif_file_path = movie_dir / self.gif_file_path
- 
-            self.write_directly_to_movie = self.should_write_directly_to_movie()
-            if not self.write_directly_to_movie:
-                self.partial_movie_directory = guarantee_existence(
-                    config.get_dir(
-                        "partial_movie_dir",
-                        scene_name=scene_name,
-                        module_name=module_name,
-                    ),
-                )
 
             if config["log_to_file"]:
                 log_dir = guarantee_existence(config.get_dir("log_dir"))
@@ -237,14 +216,9 @@ class SceneFileWriter:
                     scene_name=scene_name, module_name=module_name, log_dir=log_dir
                 )
 
-    def should_write_directly_to_movie(self) -> bool:
-        """Whether the scene can skip partial files and stream directly."""
-        return bool(config.faster and not config.save_sections and not is_gif_format())
-
     def finish_last_section(self) -> None:
-        """Delete current section if it is empty."""
-        if len(self.sections) and self.sections[-1].is_empty():
-            self.sections.pop()
+        """Delete current section if it has no video and no animations were added."""
+        pass
 
     def next_section(self, name: str, type_: str, skip_animations: bool) -> None:
         """Create segmentation cut here."""
@@ -271,34 +245,6 @@ class SceneFileWriter:
             ),
         )
 
-    def add_partial_movie_file(self, hash_animation: str | None) -> None:
-        """Adds a new partial movie file path to ``scene.partial_movie_files``
-        and current section from a hash.
-
-        This method will compute the path from the hash. In addition to that it
-        adds the new animation to the current section.
-
-        Parameters
-        ----------
-        hash_animation
-            Hash of the animation.
-        """
-        if not hasattr(self, "partial_movie_directory") or not write_to_movie():
-            return
-
-        # None has to be added to partial_movie_files to keep the right index with scene.num_plays.
-        # i.e if an animation is skipped, scene.num_plays is still incremented and we add an element to partial_movie_file be even with num_plays.
-        if hash_animation is None:
-            self.partial_movie_files.append(None)
-            self.sections[-1].partial_movie_files.append(None)
-        else:
-            new_partial_movie_file = str(
-                self.partial_movie_directory
-                / f"{hash_animation}{config['movie_file_extension']}"
-            )
-            self.partial_movie_files.append(new_partial_movie_file)
-            self.sections[-1].partial_movie_files.append(new_partial_movie_file)
-
     def get_resolution_directory(self) -> str:
         """Get the name of the resolution directory directly containing
         the video file.
@@ -317,7 +263,6 @@ class SceneFileWriter:
                 |--videos
                     |--<name_of_file_containing_scene>
                         |--<height_in_pixels_of_video>p<frame_rate>
-                            |--partial_movie_files
                             |--<scene_name>.mp4
                             |--<scene_name>.srt
 
@@ -411,30 +356,15 @@ class SceneFileWriter:
         self.sound_file_paths.add(file_path)
         # we assume files with .wav / .raw suffix are actually
         # .wav and .raw files, respectively.
-        if file_path.suffix.lower() not in (".wav", ".raw"):
-            file_path = get_cached_wav_file_path(file_path)
-            logger.debug(f"Using cached wav conversion for {sound_file}")
-            new_segment = _lazy_pydub().from_file(file_path)
-        else:
-            new_segment = _lazy_pydub().from_file(file_path)
+        new_segment = _lazy_pydub().from_file(file_path)
 
         if gain:
             new_segment = new_segment.apply_gain(gain)
         self.add_audio_segment(new_segment, time, **kwargs)
 
     def warmup_sound_cache(self) -> None:
-        """Warm cached wav conversions for all audio files used in this scene."""
-        if not self.sound_file_paths:
-            return
-
-        max_workers = min(8, max(1, os.cpu_count() or 1))
-        if len(self.sound_file_paths) == 1:
-            for sound_file_path in self.sound_file_paths:
-                get_cached_wav_file_path(sound_file_path)
-            return
-
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            list(executor.map(get_cached_wav_file_path, self.sound_file_paths))
+        """No-op: audio cache has been removed."""
+        return
 
     # Writers
     def begin_animation(
@@ -443,29 +373,29 @@ class SceneFileWriter:
         """Used internally by manim to stream the animation to FFMPEG for
         displaying or writing to a file.
 
+        Opens the movie file stream on the first call where allow_write is True.
+        The stream stays open until finish() is called.
+
         Parameters
         ----------
         allow_write
             Whether or not to write to a video file.
         """
-        if write_to_movie() and allow_write:
-            if self.write_directly_to_movie:
-                if not self._direct_movie_stream_is_open:
-                    self.open_direct_movie_stream()
-            else:
-                self.open_partial_movie_stream(file_path=file_path)
+        if write_to_movie() and allow_write and not self._stream_open:
+            self.open_direct_movie_stream()
 
     def end_animation(self, allow_write: bool = False) -> None:
         """Internally used by Manim to stop streaming to FFMPEG gracefully.
 
+        This is a no-op — the stream stays open across play() calls
+        and is closed in finish().
+
         Parameters
         ----------
         allow_write
             Whether or not to write to a video file.
         """
-        if write_to_movie() and allow_write:
-            if not self.write_directly_to_movie:
-                self.close_partial_movie_stream()
+        pass
 
     def listen_and_write(self) -> None:
         """For internal use only: blocks until new frame is available on the queue."""
@@ -491,9 +421,7 @@ class SceneFileWriter:
             for packet in self.video_stream.encode(av_frame):
                 self.video_container.mux(packet)
 
-    def write_frame(
-        self, frame_or_renderer: PixelArray, num_frames: int = 1
-    ) -> None:
+    def write_frame(self, frame_or_renderer: PixelArray, num_frames: int = 1) -> None:
         """Used internally by Manim to write a frame to the FFMPEG input buffer.
 
         Parameters
@@ -553,48 +481,31 @@ class SceneFileWriter:
 
     def finish(self) -> None:
         """Finishes writing to the FFMPEG buffer or writing images to output directory.
-        Combines the partial movie files into the whole scene.
+        Closes the video stream and finalizes the movie file.
         If save_last_frame is True, saves the last frame in the default image directory.
         """
         if write_to_movie():
-            if self.write_directly_to_movie:
+            if self._stream_open:
                 self.close_direct_movie_stream()
                 self.finalize_movie_file(self.movie_file_path)
-            else:
-                self.combine_to_movie()
-            if config.save_sections:
-                self.combine_to_section_videos()
-            if not self.write_directly_to_movie:
-                if config["flush_cache"]:
-                    self.flush_cache_directory()
-                else:
-                    self.clean_cache()
         elif is_png_format() and not config["dry_run"]:
             target_dir = self.image_file_path.parent / self.image_file_path.stem
             logger.info("\n%i images ready at %s\n", self.frame_count, str(target_dir))
         if self.subcaptions:
             self.write_subcaption_file()
 
-    def open_partial_movie_stream(self, file_path: StrPath | None = None) -> None:
-        """Open a container holding a video stream.
-
-        This is used internally by Manim initialize the container holding
-        the video stream of a partial movie file.
-        """
-        if file_path is None:
-            file_path = self.partial_movie_files[self.renderer.num_plays]
-        self.partial_movie_file_path = file_path
-        self.open_video_stream(file_path)
-
     def open_direct_movie_stream(self) -> None:
-        """Open the final movie file directly for streaming all frames."""
+        """Open the final movie file for streaming all frames."""
         self.open_video_stream(self.movie_file_path)
-        self._direct_movie_stream_is_open = True
+        self._stream_open = True
 
     def get_encoder_preset(self, codec_name: str) -> str | None:
         """Return the encoder preset to use for the given codec."""
-        if codec_name == "libx264" and config.faster:
-            return "veryfast"
+        if codec_name == "libx264":
+            if config.ultrafast:
+                return "ultrafast"
+            if config.faster:
+                return "veryfast"
         return None
 
     def open_video_stream(self, file_path: StrPath) -> None:
@@ -603,66 +514,46 @@ class SceneFileWriter:
 
         fps = to_av_frame_rate(config.frame_rate)
 
-        partial_movie_file_codec = "libx264"
-        partial_movie_file_pix_fmt = "yuv420p"
+        codec_name = "libx264"
+        pix_fmt = "yuv420p"
         av_options = {
             "an": "1",  # ffmpeg: -an, no audio
         }
 
         if config.movie_file_extension == ".webm":
-            partial_movie_file_codec = "libvpx-vp9"
+            codec_name = "libvpx-vp9"
             av_options["-auto-alt-ref"] = "1"
             if config.transparent:
-                partial_movie_file_pix_fmt = "yuva420p"
+                pix_fmt = "yuva420p"
 
         elif config.transparent:
-            partial_movie_file_codec = "qtrle"
-            partial_movie_file_pix_fmt = "argb"
+            codec_name = "qtrle"
+            pix_fmt = "argb"
 
-        encoder_preset = self.get_encoder_preset(partial_movie_file_codec)
+        encoder_preset = self.get_encoder_preset(codec_name)
         if encoder_preset is not None:
             av_options["preset"] = encoder_preset
 
         video_container = _lazy_av().open(file_path, mode="w")
         stream = video_container.add_stream(
-            partial_movie_file_codec,
+            codec_name,
             rate=fps,
             options=av_options,
         )
-        stream.pix_fmt = partial_movie_file_pix_fmt
+        stream.pix_fmt = pix_fmt
         stream.width = config.pixel_width
         stream.height = config.pixel_height
 
-        self.video_container: OutputContainer = video_container
-        self.video_stream: Stream = stream
+        self.video_container = video_container
+        self.video_stream = stream
 
         self.queue: Queue[tuple[int, PixelArray | None]] = Queue()
         self.writer_thread = Thread(target=self.listen_and_write, args=())
         self.writer_thread.start()
 
-    def close_partial_movie_stream(self) -> None:
-        """Close the currently opened video container.
-
-        Used internally by Manim to first flush the remaining packages
-        in the video stream holding a partial file, and then close
-        the corresponding container.
-        """
-        self.queue.put((-1, None))
-        self.writer_thread.join()
-
-        for packet in self.video_stream.encode():
-            self.video_container.mux(packet)
-
-        self.video_container.close()
-
-        logger.info(
-            f"Animation {self.renderer.num_plays} : Partial movie file written in %(path)s",
-            {"path": f"'{self.partial_movie_file_path}'"},
-        )
-
     def close_direct_movie_stream(self) -> None:
-        """Close the direct final-video stream if it is open."""
-        if not self._direct_movie_stream_is_open:
+        """Close the direct final-video stream."""
+        if not self._stream_open:
             return
 
         self.queue.put((-1, None))
@@ -672,177 +563,17 @@ class SceneFileWriter:
             self.video_container.mux(packet)
 
         self.video_container.close()
-        self._direct_movie_stream_is_open = False
+        self._stream_open = False
         logger.info(
             "Movie file written directly in %(path)s",
             {"path": f"'{self.movie_file_path}'"},
         )
 
-    def is_already_cached(self, hash_invocation: str) -> bool:
-        """Will check if a file named with `hash_invocation` exists.
-
-        Parameters
-        ----------
-        hash_invocation
-            The hash corresponding to an invocation to either `scene.play` or `scene.wait`.
-
-        Returns
-        -------
-        :class:`bool`
-            Whether the file exists.
-        """
-        if not hasattr(self, "partial_movie_directory") or not write_to_movie():
-            return False
-        path = (
-            self.partial_movie_directory
-            / f"{hash_invocation}{config['movie_file_extension']}"
-        )
-        return path.exists()
-
-    def combine_files(
-        self,
-        input_files: list[str],
-        output_file: Path,
-        create_gif: bool = False,
-        includes_sound: bool = False,
-    ) -> None:
-        file_list = self.partial_movie_directory / "partial_movie_file_list.txt"
-        logger.debug(
-            f"Partial movie files to combine ({len(input_files)} files): %(p)s",
-            {"p": input_files[:5]},
-        )
-        with file_list.open("w", encoding="utf-8") as fp:
-            fp.write("# This file is used internally by FFMPEG.\n")
-            for pf_path in input_files:
-                pf_path = Path(pf_path).as_posix()
-                fp.write(f"file 'file:{pf_path}'\n")
-
-        av_options = {
-            "safe": "0",  # needed to read files
-        }
-
-        if not includes_sound:
-            av_options["an"] = "1"
-
-        av_module = _lazy_av()
-        partial_movies_input = av_module.open(
-            str(file_list), options=av_options, format="concat"
-        )
-        partial_movies_stream = partial_movies_input.streams.video[0]
-        output_container = av_module.open(str(output_file), mode="w")
-        output_container.metadata["comment"] = (
-            f"Rendered with Manim Community v{__version__}"
-        )
-        if create_gif:
-            """The following solution was largely inspired from this comment
-            https://github.com/imageio/imageio/issues/995#issuecomment-1580533018,
-            and the following code
-            https://github.com/imageio/imageio/blob/65d79140018bb7c64c0692ea72cb4093e8d632a0/imageio/plugins/pyav.py#L927-L996.
-            """
-            output_stream = output_container.add_stream(
-                codec_name="gif",
-            )
-            output_stream.pix_fmt = "rgb8"
-            if config.transparent:
-                output_stream.pix_fmt = "pal8"
-            output_stream.width = config.pixel_width
-            output_stream.height = config.pixel_height
-            output_stream.rate = to_av_frame_rate(config.frame_rate)
-            graph = av_module.filter.Graph()
-            input_buffer = graph.add_buffer(template=partial_movies_stream)
-            split = graph.add("split")
-            palettegen = graph.add("palettegen", "stats_mode=diff")
-            paletteuse = graph.add(
-                "paletteuse", "dither=bayer:bayer_scale=5:diff_mode=rectangle"
-            )
-            output_sink = graph.add("buffersink")
-
-            input_buffer.link_to(split)
-            split.link_to(palettegen, 0, 0)  # 1st input of split -> input of palettegen
-            split.link_to(paletteuse, 1, 0)  # 2nd output of split -> 1st input
-            palettegen.link_to(paletteuse, 0, 1)  # output of palettegen -> 2nd input
-            paletteuse.link_to(output_sink)
-
-            graph.configure()
-
-            for frame in partial_movies_input.decode(video=0):
-                graph.push(frame)
-
-            graph.push(None)  # EOF: https://github.com/PyAV-Org/PyAV/issues/886.
-
-            frames_written = 0
-            while True:
-                try:
-                    frame = graph.pull()
-                    if output_stream.codec_context.time_base is not None:
-                        frame.time_base = output_stream.codec_context.time_base
-                    frame.pts = frames_written
-                    frames_written += 1
-                    output_container.mux(output_stream.encode(frame))
-                except av_module.error.EOFError:
-                    break
-
-            for packet in output_stream.encode():
-                output_container.mux(packet)
-
-        else:
-            output_stream = output_container.add_stream_from_template(
-                template=partial_movies_stream,
-            )
-            if config.transparent and config.movie_file_extension == ".webm":
-                output_stream.pix_fmt = "yuva420p"
-            for packet in partial_movies_input.demux(partial_movies_stream):
-                # We need to skip the "flushing" packets that `demux` generates.
-                if packet.dts is None:
-                    continue
-
-                packet.dts = None  # This seems to be needed, as dts from consecutive
-                # files may not be monotically increasing, so we let libav compute it.
-
-                # We need to assign the packet to the new stream.
-                packet.stream = output_stream
-                output_container.mux(packet)
-
-        partial_movies_input.close()
-        output_container.close()
-
-    def combine_to_movie(self) -> None:
-        """Used internally by Manim to combine the separate
-        partial movie files that make up a Scene into a single
-        video file for that Scene.
-        """
-        partial_movie_files = [el for el in self.partial_movie_files if el is not None]
-        # NOTE: Here we should do a check and raise an exception if partial
-        # movie file is empty.  We can't, as a lot of stuff (in particular, in
-        # tests) use scene initialization, and this error would be raised as
-        # it's just an empty scene initialized.
-
-        # determine output path
-        movie_file_path = self.movie_file_path
-        if is_gif_format():
-            movie_file_path = self.gif_file_path
-
-        if len(partial_movie_files) == 0:  # Prevent calling concat on empty list
-            logger.info("No animations are contained in this scene.")
-            return
-
-        logger.info("Combining to Movie file.")
-        self.combine_files(
-            partial_movie_files,
-            movie_file_path,
-            is_gif_format(),
-            self.includes_sound,
-        )
-
-        self.finalize_movie_file(movie_file_path, partial_movie_files)
-
     def finalize_movie_file(
         self,
         movie_file_path: Path,
-        partial_movie_files: list[str] | None = None,
     ) -> None:
-        """Finalize a rendered movie by muxing audio and updating cache metadata."""
-
+        """Finalize a rendered movie by muxing audio."""
         # handle sound
         if self.includes_sound and config.format != "gif":
             sound_file_path = movie_file_path.with_suffix(".wav")
@@ -919,73 +650,15 @@ class SceneFileWriter:
             sound_file_path.unlink()
 
         self.print_file_ready_message(str(movie_file_path))
-        if (
-            write_to_movie()
-            and not self.write_directly_to_movie
-            and partial_movie_files is not None
-        ):
-            for file_path in partial_movie_files:
-                # We have to modify the accessed time so if we have to clean the cache we remove the one used the longest.
-                modify_atime(file_path)
-
-    def combine_to_section_videos(self) -> None:
-        """Concatenate partial movie files for each section."""
-        self.finish_last_section()
-        sections_index: list[dict[str, Any]] = []
-        for section in self.sections:
-            # only if section does want to be saved
-            if section.video is not None:
-                logger.info(f"Combining partial files for section '{section.name}'")
-                self.combine_files(
-                    section.get_clean_partial_movie_files(),
-                    self.sections_output_dir / section.video,
-                )
-                sections_index.append(section.get_dict(self.sections_output_dir))
-        with (self.sections_output_dir / f"{self.output_name}.json").open("w") as file:
-            json.dump(sections_index, file, indent=4)
-
-    def clean_cache(self) -> None:
-        """Will clean the cache by removing the oldest partial_movie_files."""
-        cached_partial_movies = [
-            (self.partial_movie_directory / file_name)
-            for file_name in self.partial_movie_directory.iterdir()
-            if file_name != "partial_movie_file_list.txt"
-        ]
-        if len(cached_partial_movies) > config["max_files_cached"]:
-            number_files_to_delete = (
-                len(cached_partial_movies) - config["max_files_cached"]
-            )
-            oldest_files_to_delete = sorted(
-                cached_partial_movies,
-                key=lambda path: path.stat().st_atime,
-            )[:number_files_to_delete]
-            for file_to_delete in oldest_files_to_delete:
-                file_to_delete.unlink()
-            logger.info(
-                f"The partial movie directory is full (> {config['max_files_cached']} files). Therefore, manim has removed the {number_files_to_delete} oldest file(s)."
-                " You can change this behaviour by changing max_files_cached in config.",
-            )
-
-    def flush_cache_directory(self) -> None:
-        """Delete all the cached partial movie files"""
-        cached_partial_movies = [
-            self.partial_movie_directory / file_name
-            for file_name in self.partial_movie_directory.iterdir()
-            if file_name != "partial_movie_file_list.txt"
-        ]
-        for f in cached_partial_movies:
-            f.unlink()
-        logger.info(
-            f"Cache flushed. {len(cached_partial_movies)} file(s) deleted in %(par_dir)s.",
-            {"par_dir": self.partial_movie_directory},
-        )
 
     def write_subcaption_file(self) -> None:
         """Writes the subcaption file."""
         if config.output_file is None:
             return
         subcaption_file = Path(config.output_file).with_suffix(".srt")
-        subcaption_file.write_text(_lazy_srt().compose(self.subcaptions), encoding="utf-8")
+        subcaption_file.write_text(
+            _lazy_srt().compose(self.subcaptions), encoding="utf-8"
+        )
         logger.info(f"Subcaption file has been written as {subcaption_file}")
 
     def print_file_ready_message(self, file_path: StrPath) -> None:

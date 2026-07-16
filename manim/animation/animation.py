@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .. import config, logger
+from .. import logger
 from ..mobject import mobject
 from ..mobject.mobject import Group, Mobject
 from ..utils.rate_functions import linear, smooth

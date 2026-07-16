@@ -19,20 +19,20 @@ import numpy as np
 
 from manim import config
 from manim.constants import (
+    DEFAULT_DOT_RADIUS,
+    DEGREES,
+    DL,
     DOWN,
-    ORIGIN,
     DR,
     LEFT,
-    RIGHT,
-    UR,
-    UP,
-    DL,
-    TAU,
-    DEGREES,
-    PI,
-    SMALL_BUFF,
     MED_SMALL_BUFF,
-    DEFAULT_DOT_RADIUS,
+    ORIGIN,
+    PI,
+    RIGHT,
+    SMALL_BUFF,
+    TAU,
+    UP,
+    UR,
 )
 from manim.mobject.geometry.arc import Circle, Dot
 from manim.mobject.geometry.line import Arrow, DashedLine, Line

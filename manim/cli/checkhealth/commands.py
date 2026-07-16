@@ -83,7 +83,7 @@ def checkhealth() -> None:
                 def construct(self) -> None:
                     self.execution_time = timeit.timeit(self._inner_construct, number=1)
 
-            with mn.tempconfig({"preview": True, "disable_caching": True}):
+            with mn.tempconfig({"preview": True}):
                 scene = CheckHealthDemo()
                 scene.render()
 

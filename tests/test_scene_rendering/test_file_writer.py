@@ -1,4 +1,3 @@
-import sys
 from fractions import Fraction
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -9,7 +8,7 @@ import pytest
 
 from manim import DR, Circle, Create, Scene, Star, tempconfig
 from manim.scene.scene_file_writer import SceneFileWriter, to_av_frame_rate
-from manim.utils.commands import capture, get_video_metadata
+from manim.utils.commands import get_video_metadata
 
 
 class StarScene(Scene):

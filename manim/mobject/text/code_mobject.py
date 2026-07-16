@@ -6,14 +6,14 @@ __all__ = [
     "Code",
 ]
 
-from functools import cache
 import hashlib
 import re
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from bs4 import BeautifulSoup, Tag
+    from bs4 import Tag
     from pygments.formatters.html import HtmlFormatter
 
 
@@ -33,7 +33,7 @@ def _lazy_pygments():
 
     return highlight, HtmlFormatter, get_lexer_by_name, guess_lexer, guess_lexer_for_filename, get_all_styles
 
-from manim.constants import LEFT, UP, RIGHT
+from manim.constants import LEFT, RIGHT, UP
 from manim.mobject.geometry.arc import Dot
 from manim.mobject.geometry.shape_matchers import SurroundingRectangle
 from manim.mobject.types.vectorized_mobject import VGroup, VMobject

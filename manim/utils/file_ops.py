@@ -7,7 +7,6 @@ __all__ = [
     "guarantee_existence",
     "guarantee_empty_existence",
     "seek_full_path_from_defaults",
-    "modify_atime",
     "open_file",
     "is_mp4_format",
     "is_gif_format",
@@ -22,7 +21,6 @@ import os
 import platform
 import shutil
 import subprocess as sp
-import time
 from pathlib import Path
 from shutil import copyfile
 from typing import TYPE_CHECKING
@@ -180,17 +178,6 @@ def seek_full_path_from_defaults(
         f"of these locations: {list(map(str, possible_paths))}"
     )
     raise OSError(error)
-
-
-def modify_atime(file_path: str) -> None:
-    """Will manually change the accessed time (called `atime`) of the file, as on a lot of OS the accessed time refresh is disabled by default.
-
-    Parameters
-    ----------
-    file_path
-        The path of the file.
-    """
-    os.utime(file_path, times=(time.time(), Path(file_path).stat().st_mtime))
 
 
 def open_file(file_path: Path, in_browser: bool = False) -> None:

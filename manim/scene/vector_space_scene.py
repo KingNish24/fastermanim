@@ -25,13 +25,13 @@ from ..animation.fading import FadeOut
 from ..animation.growing import GrowArrow
 from ..animation.transform import ApplyFunction, ApplyPointwiseFunction, Transform
 from ..constants import (
+    DL,
     DOWN,
+    LARGE_BUFF,
     ORIGIN,
     RIGHT,
-    UP,
-    DL,
     SMALL_BUFF,
-    LARGE_BUFF,
+    UP,
 )
 from ..mobject.matrix import Matrix
 from ..mobject.mobject import Mobject

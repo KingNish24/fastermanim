@@ -18,17 +18,16 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
-from manim import config
 from manim.constants import (
-    ORIGIN,
+    DEFAULT_DASH_LENGTH,
+    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
+    DEGREES,
+    LARGE_BUFF,
     LEFT,
+    MED_SMALL_BUFF,
+    ORIGIN,
     RIGHT,
     UP,
-    DEGREES,
-    DEFAULT_DASH_LENGTH,
-    MED_SMALL_BUFF,
-    DEFAULT_MOBJECT_TO_MOBJECT_BUFFER,
-    LARGE_BUFF,
 )
 from manim.mobject.geometry.arc import Arc, ArcBetweenPoints, Dot, TipableVMobject
 from manim.mobject.geometry.tips import ArrowTriangleFilledTip
@@ -40,7 +39,13 @@ from manim.utils.space_ops import angle_of_vector, line_intersection, normalize
 if TYPE_CHECKING:
     from typing import Self, TypeAlias
 
-    from manim.type_aliases import Point3D, Point3DLike, Vector2DLike, Vector3D, Vector3DLike
+    from manim.type_aliases import (
+        Point3D,
+        Point3DLike,
+        Vector2DLike,
+        Vector3D,
+        Vector3DLike,
+    )
     from manim.utils.color import ParsableManimColor
 
     from ..matrix import Matrix  # Avoid circular import

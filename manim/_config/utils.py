@@ -261,14 +261,11 @@ class ManimConfig(MutableMapping):
         "background_color",
         "background_opacity",
         "custom_folders",
-        "disable_caching",
-        "disable_caching_warning",
         "dry_run",
         "faster",
         "ultrafast",
         "ffmpeg_loglevel",
         "format",
-        "flush_cache",
         "frame_height",
         "frame_rate",
         "frame_width",
@@ -281,7 +278,6 @@ class ManimConfig(MutableMapping):
         "media_width",
         "log_dir",
         "log_to_file",
-        "max_files_cached",
         "media_dir",
         "movie_file_extension",
         "output_file",
@@ -574,9 +570,6 @@ class ManimConfig(MutableMapping):
             "preview",
             "show_in_file_browser",
             "log_to_file",
-            "disable_caching",
-            "disable_caching_warning",
-            "flush_cache",
             "faster",
             "ultrafast",
             "preprocess",
@@ -733,12 +726,10 @@ class ManimConfig(MutableMapping):
             "save_as_gif",
             "save_sections",
             "write_all",
-            "disable_caching",
             "faster",
             "ultrafast",
             "preprocess",
             "format",
-            "flush_cache",
             "progress_bar",
             "transparent",
             "scene_names",
@@ -1168,42 +1159,6 @@ class ManimConfig(MutableMapping):
     @upto_animation_number.setter
     def upto_animation_number(self, value: int) -> None:
         self._set_pos_number("upto_animation_number", value, True)
-
-    @property
-    def max_files_cached(self) -> int:
-        """Maximum number of files cached.  Use -1 for infinity (no flag)."""
-        return self._d["max_files_cached"]
-
-    @max_files_cached.setter
-    def max_files_cached(self, value: int) -> None:
-        self._set_pos_number("max_files_cached", value, True)
-
-    @property
-    def flush_cache(self) -> bool:
-        """Whether to delete all the cached partial movie files."""
-        return self._d["flush_cache"]
-
-    @flush_cache.setter
-    def flush_cache(self, value: bool) -> None:
-        self._set_boolean("flush_cache", value)
-
-    @property
-    def disable_caching(self) -> bool:
-        """Whether to use scene caching."""
-        return self._d["disable_caching"]
-
-    @disable_caching.setter
-    def disable_caching(self, value: bool) -> None:
-        self._set_boolean("disable_caching", value)
-
-    @property
-    def disable_caching_warning(self) -> bool:
-        """Whether a warning is raised if there are too much submobjects to hash."""
-        return self._d["disable_caching_warning"]
-
-    @disable_caching_warning.setter
-    def disable_caching_warning(self, value: bool) -> None:
-        self._set_boolean("disable_caching_warning", value)
 
     @property
     def movie_file_extension(self) -> str:
