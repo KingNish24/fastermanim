@@ -208,6 +208,38 @@ class Uncreate(Create):
         )
 
 
+def _clone_outline_geometry(mobject: Mobject) -> VMobject:
+    """Cheap structural clone of ``mobject``: points + style only, no deepcopy.
+
+    The outline produced by :meth:`DrawBorderThenFill.get_outline` is only used
+    as a geometry/style source inside ``interpolate_submobject``
+    (``pointwise_become_partial``, ``match_style``, ``interpolate``), so heavy
+    state (updaters, animation refs, ...) is not needed.  Copying only the
+    per-node point and style arrays avoids the full-tree ``copy.deepcopy`` that
+    ``Mobject.copy()`` performs.
+    """
+    outline = VMobject()
+
+    def clone_node(src: VMobject, dst: VMobject) -> None:
+        dst.points = src.points.copy()
+        dst.fill_rgbas = src.fill_rgbas.copy()
+        dst.stroke_rgbas = src.stroke_rgbas.copy()
+        dst.background_stroke_rgbas = src.background_stroke_rgbas.copy()
+        dst.stroke_width = src.stroke_width
+        dst.background_stroke_width = src.background_stroke_width
+        dst.sheen_direction = src.sheen_direction.copy()
+        dst.sheen_factor = src.sheen_factor
+        dst.background_image = src.background_image
+        dst.n_points_per_cubic_curve = src.n_points_per_cubic_curve
+        for ssm in src.submobjects:
+            dsm = VMobject()
+            dst.add(dsm)
+            clone_node(ssm, dsm)
+
+    clone_node(mobject, outline)
+    return outline
+
+
 class DrawBorderThenFill(Animation):
     """Draw the border first and then show the fill.
 
@@ -252,7 +284,7 @@ class DrawBorderThenFill(Animation):
         super().begin()
 
     def get_outline(self) -> Mobject:
-        outline = self.mobject.copy()
+        outline = _clone_outline_geometry(self.mobject)
         outline.set_fill(opacity=0)
         for sm in outline.family_members_with_points():
             sm.set_stroke(color=self.get_stroke_color(sm), width=self.stroke_width)

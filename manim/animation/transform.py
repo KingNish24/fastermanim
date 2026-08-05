@@ -198,8 +198,17 @@ class Transform(Animation):
         # Use a copy of target_mobject for the align_data
         # call so that the actual target_mobject stays
         # preserved.
+        target_before_begin = self.target_mobject
         self.target_mobject = self.create_target()
-        self.target_copy = self.target_mobject.copy()
+        if (
+            self.target_mobject is target_before_begin
+            or self.target_mobject is self.mobject
+        ):
+            # shared target: copy so align_data/interpolate don't mutate the original
+            self.target_copy = self.target_mobject.copy()
+        else:
+            # fresh private copy from create_target: reuse, skip redundant deepcopy
+            self.target_copy = self.target_mobject
         # Note, this potentially changes the structure
         # of both mobject and target_mobject
         self.mobject.align_data(self.target_copy)

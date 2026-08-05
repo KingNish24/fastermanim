@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-
 from manim.utils.parameter_parsing import flatten_iterable_parameters
 
 from ..mobject.mobject import _AnimationBuilder
@@ -1291,6 +1289,8 @@ class Scene:
         if not tasks:
             return
 
+        import asyncio
+
         async def run_preprocess_jobs() -> None:
             semaphore = asyncio.Semaphore(max_workers)
 
@@ -1541,8 +1541,10 @@ class Scene:
             self.animations,
             self.duration,
         )
+        self._first_frame = True
         for t in self.time_progression:
-            self.update_to_time(t)
+            self.update_to_time(t, skip_begin_interpolate=self._first_frame)
+            self._first_frame = False
             if not skip_rendering and not self.skip_animation_preview:
                 self.renderer.render(self, t, self.moving_mobjects)
             if self.stop_condition is not None and self.stop_condition():
@@ -1656,12 +1658,20 @@ class Scene:
         if not update:
             dpg.start_dearpygui()
 
-    def update_to_time(self, t: float) -> None:
+    def update_to_time(self, t: float, *, skip_begin_interpolate: bool = False) -> None:
         dt = t - self.last_t
         self.last_t = t
         assert self.animations is not None
         for animation in self.animations:
             animation.update_mobjects(dt)
+            if (
+                skip_begin_interpolate
+                and getattr(animation, "_begin_interpolated", False)
+            ):
+                # begin() already interpolated this animation to t=0 (see
+                # Animation.begin); the first frame would recompute the exact
+                # same state, so skip the duplicate.
+                continue
             alpha = t / animation.run_time
             animation.interpolate(alpha)
         self.update_mobjects(dt)

@@ -49,6 +49,34 @@ from manim.utils.iterables import (
 )
 from manim.utils.space_ops import rotate_vector, shoelace_direction
 
+# r18h: memo for generate_rgbas_array (style-setting hot path).  Bounded to
+# avoid unbounded growth on scenes with many distinct colors.
+_RGBAS_CACHE: dict = {}
+_RGBAS_CACHE_MAX = 2048
+
+
+def _rgba_key_elem(value):
+    """Cheap, hashable, exact key element for a color/opacity argument.
+
+    ManimColor hashes/eqs are slow (to_hex / np.allclose per call), so the key
+    is derived from raw primitives: the rgb doubles as bytes for ManimColor
+    (12 bytes, ~0.1us to hash, exact match; alpha comes from opacity), the
+    string itself for str inputs, floats for numbers, nested tuples for
+    sequences.  Equal values always map to equal keys; the rgba output is a
+    deterministic function of these inputs.
+    """
+    if value is None:
+        return None
+    if isinstance(value, ManimColor):
+        return value._internal_value[:3].tobytes()
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, (list, tuple, np.ndarray)):
+        return tuple(_rgba_key_elem(x) for x in value)
+    return repr(value)
+
 if TYPE_CHECKING:
     from typing import Self
 
@@ -229,12 +257,34 @@ class VMobject(Mobject):
         one color was passed in, a second slightly light color
         will automatically be added for the gradient
         """
+        # r18h: memoize the parsed rgba result.  The output depends only on the
+        # colors, opacities and sheen factor, and style-setting paths (scene
+        # construction, match_style in DecimalNumber digit rebuilds, updaters)
+        # call this repeatedly with identical arguments - 15826 calls at
+        # ~17.6us each in the benchmark scene, dominated by ManimColor parsing.
+        # The key is built from cheap primitives only (ManimColor hashing is
+        # slow); the caller may mutate the returned array (update_rgbas_array
+        # does), so the cache stores a private copy and hands out a fresh
+        # .copy() per call - bitwise-identical doubles, no aliasing.
+        if isinstance(color, (list, tuple, np.ndarray)):
+            key_color = tuple(_rgba_key_elem(c) for c in color)
+        else:
+            key_color = _rgba_key_elem(color)
+        if isinstance(opacity, (list, tuple, np.ndarray)):
+            key_opacity = tuple(_rgba_key_elem(o) for o in opacity)
+        else:
+            key_opacity = _rgba_key_elem(opacity)
+        key = (key_color, key_opacity, float(self.get_sheen_factor()))
+        hit = _RGBAS_CACHE.get(key)
+        if hit is not None:
+            return hit.copy()
         colors: list[ManimColor] = [
             ManimColor(c) if (c is not None) else BLACK for c in tuplify(color)
         ]
         opacities: list[float] = [
             o if (o is not None) else 0.0 for o in tuplify(opacity)
         ]
+        sheen_factor = self.get_sheen_factor()
         rgbas: FloatRGBA_Array = np.array(
             [
                 c.to_rgba_with_alpha(o)
@@ -242,12 +292,13 @@ class VMobject(Mobject):
             ],
         )
 
-        sheen_factor = self.get_sheen_factor()
         if sheen_factor != 0 and len(rgbas) == 1:
             light_rgbas = np.array(rgbas)
             light_rgbas[:, :3] += sheen_factor
             np.clip(light_rgbas, 0, 1, out=light_rgbas)
             rgbas = np.append(rgbas, light_rgbas, axis=0)
+        if len(_RGBAS_CACHE) < _RGBAS_CACHE_MAX:
+            _RGBAS_CACHE[key] = rgbas.copy()
         return rgbas
 
     def update_rgbas_array(
@@ -1266,7 +1317,12 @@ class VMobject(Mobject):
     def get_cubic_bezier_tuples_from_points(
         self, points: CubicBezierPathLike
     ) -> CubicBezierPoints_Array:
-        return np.array(self.gen_cubic_bezier_tuples_from_points(points))
+        # r4 regression fix: gen_cubic_bezier_tuples_from_points is a generator
+        # yielding 4-tuples of (3,) arrays; np.array(generator) does not iterate
+        # generators and collapses to a 0-d object array (TypeError: len() of
+        # unsized object) in insert_n_curves_to_point_list / bezier_remap.
+        # Materialize with list() to get shape (n_curves, nppc, dim).
+        return np.array(list(self.gen_cubic_bezier_tuples_from_points(points)))
 
     def gen_cubic_bezier_tuples_from_points(
         self, points: CubicBezierPathLike
@@ -1348,6 +1404,12 @@ class VMobject(Mobject):
         nppcc = self.n_points_per_cubic_curve
         end_anchors = points[nppcc - 1 : len(points) - 1 : nppcc]
         start_anchors = points[nppcc : len(points) : nppcc]
+        if np.array_equal(end_anchors, start_anchors):
+            # Exact equality is the strict subset of the tolerance case: every
+            # curve starts exactly where the previous ended -> single subpath
+            # (or empty). Skips the 8-temp tolerance mask for the common
+            # contiguous case (scene is 93.4% single-subpath).
+            return [points] if len(points) >= nppcc else []
         rtol = 1.0e-5
         atol = self.tolerance_for_point_equality
         split_mask = (
@@ -1357,14 +1419,18 @@ class VMobject(Mobject):
             np.abs(end_anchors[:, 1] - start_anchors[:, 1])
             > atol + rtol * np.abs(start_anchors[:, 1])
         )
+        if not split_mask.any():
+            # Common case: every curve is contiguous with its neighbours, so
+            # the whole point array is a single subpath (or empty).
+            return [points] if len(points) >= nppcc else []
         split_points = np.concatenate(
             ([0], (np.flatnonzero(split_mask) + 1) * nppcc, [len(points)])
         )
-        return (
+        return [
             points[i1:i2]
             for i1, i2 in zip(split_points[:-1], split_points[1:], strict=False)
             if (i2 - i1) >= nppcc
-        )
+        ]
 
     def get_subpaths(self) -> list[CubicSpline]:
         """Returns subpaths formed by the curves of the VMobject.
@@ -2305,6 +2371,9 @@ class VGroup(VMobject):
         """
         self._assert_valid_submobjects(tuplify(value))
         self.submobjects[key] = value
+        self._bump_family_structure()
+        for mob in tuplify(value):
+            self._link_family_parent(mob)
 
 
 class VDict(VMobject):

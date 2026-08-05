@@ -451,9 +451,11 @@ class MathTex(SingleStringMathTex):
                     sub_tex_mob.move_to(self.get_center())
             else:
                 sub_tex_mob.submobjects = self.submobjects[curr_index:new_index]
+                sub_tex_mob._bump_family_structure()
             new_submobjects.append(sub_tex_mob)
             curr_index = new_index
         self.submobjects = new_submobjects
+        self._bump_family_structure()
         return self
 
     def get_parts_by_tex(

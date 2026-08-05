@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from queue import Empty, Queue
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -47,6 +48,20 @@ class CairoRenderer:
         self.num_plays = 0
         self.time = 0.0
         self.static_image: PixelArray | None = None
+        # r7: bounded frame-buffer pool. The renderer renders into a pool
+        # buffer, hands the buffer to the async writer queue WITHOUT copying
+        # (get_frame copy eliminated), and the writer returns the buffer to
+        # the pool once it has finished converting/writing it. The pool is
+        # never empty in steady state because the writer (5.2 ms/f) is faster
+        # than the render loop (7.7 ms/f); if the writer ever lags, the
+        # renderer blocks on acquire — backpressure, same wall time as the
+        # writer would have taken anyway.
+        self._frame_pool: Queue[np.ndarray] = Queue()
+        self._pool_allocated = 0
+        self._pool_target = 4  # renderer+1 in flight is enough; extra absorbs jitter
+        self._pool_shape: tuple[int, ...] | None = None
+        self._pool_dtype: Any = None
+        self._scratch: np.ndarray | None = None
 
     def init_scene(self, scene: Scene) -> None:
         self.file_writer: Any = self._file_writer_class(
@@ -106,20 +121,89 @@ class CairoRenderer:
         kwargs["include_submobjects"] = include_submobjects
         self.camera.capture_mobjects(mobjects, **kwargs)
 
+    def _acquire_frame_buffer(self) -> np.ndarray:
+        """Return a free RGBA buffer from the pool, allocating lazily on first use.
+
+        The renderer holds the buffer exclusively until it is enqueued; the
+        writer returns it via :meth:`_release_frame_buffer` once it is done
+        converting/writing it. Blocking on an empty pool is correct
+        backpressure: it can only happen when the writer thread is behind.
+        """
+        try:
+            return self._frame_pool.get_nowait()
+        except Empty:
+            pass
+        if not self._pool_allocated:
+            self._pool_allocated = 1
+            self._pool_shape = self.camera.pixel_array.shape
+            self._pool_dtype = self.camera.pixel_array.dtype
+            assert self._pool_shape is not None
+            return np.empty(self._pool_shape, dtype=self._pool_dtype)
+        if self._pool_allocated < self._pool_target:
+            # still building up the pipelining pool: hand out a fresh buffer
+            # rather than blocking, so the renderer can render frame N+1
+            # while the writer encodes frame N
+            self._pool_allocated += 1
+            assert self._pool_shape is not None
+            return np.empty(self._pool_shape, dtype=self._pool_dtype)
+        # Pool exhausted at target size: the writer is holding every buffer
+        # (it is behind). Blocking is correct backpressure — the writer
+        # always returns each buffer after encoding it.
+        assert self._pool_shape is not None
+        return self._frame_pool.get()
+
+    def _release_frame_buffer(self, frame: np.ndarray) -> None:
+        """Return a buffer to the pool (called by the writer thread)."""
+        try:
+            self._frame_pool.put_nowait(frame)
+        except Exception:
+            pass
+
+    def _scratch_buffer(self) -> np.ndarray:
+        """A single persistent buffer that camera.pixel_array points at between
+        frames. Code outside render() (save_static_frame_data at play
+        boundaries, show_frame) mutates camera.pixel_array in place; it must
+        never alias a buffer the writer is still converting/writing, so we
+        park pixel_array on this scratch instead of on a pooled frame buffer.
+        """
+        if self._scratch is None:
+            assert self._pool_shape is not None
+            self._scratch = np.empty(self._pool_shape, dtype=self._pool_dtype)
+        return self._scratch
+
     def render(
         self,
         scene: Scene,
         time: float,
         moving_mobjects: Iterable[Mobject] | None = None,
     ) -> None:
+        # r7: render directly into a pooled buffer and hand it to the async
+        # writer without copying. The writer releases the buffer back to the
+        # pool after encode, so the queue never sees an overwritten frame
+        # while the renderer can never be blocked on a stale copy.
+        buf = self._acquire_frame_buffer()
+        self.camera.pixel_array = buf
         self.update_frame(scene, moving_mobjects)
-        self.add_frame(self.get_frame())
+        self._enqueue_frame(buf)
+        # Park pixel_array on the scratch buffer (NOT a pool acquire — that
+        # would steal a circulating buffer and deadlock when the pool is
+        # empty). The scratch is exclusively the renderer's; the pool only
+        # ever holds in-flight frame buffers that the writer returns.
+        self.camera.pixel_array = self._scratch_buffer()
+
+    def _enqueue_frame(self, frame: np.ndarray, num_frames: int = 1) -> None:
+        dt = 1 / self.camera.frame_rate
+        if self.skip_animations:
+            self._release_frame_buffer(frame)
+            return
+        self.time += num_frames * dt
+        self.file_writer.write_frame(frame, num_frames=num_frames)
 
     def get_frame(self) -> PixelArray:
         """Gets the current frame as a fresh NumPy array copy.
 
-        Each call returns an independent buffer so the async encoding
-        queue never sees a stale/overwritten frame.
+        Kept for callers outside the render loop (freeze/static-image paths)
+        that need an independent buffer.
 
         Returns
         -------

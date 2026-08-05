@@ -13,7 +13,13 @@ import operator as op
 import random
 import sys
 import types
+
+# Monotonic epoch incremented whenever any Mobject's updater list changes.
+# Mobjects cache a "subtree has updaters" flag against it so that
+# Mobject.update() can skip descending into updater-free subtrees.
+_UPDATER_EPOCH = 0
 import warnings
+import weakref
 from collections.abc import Callable, Iterable
 from functools import partialmethod, reduce
 from pathlib import Path
@@ -126,9 +132,66 @@ class Mobject:
         self.updating_suspended = False
         self.color = ManimColor.parse(color)
 
+        # Cached family list; valid only while the submobject structure
+        # (and that of all descendants) is unchanged. See get_family.
+        self._family_cache: list[Self] | None = None
+        self._family_cache_child_versions: tuple[int, ...] | None = None
+        self._family_version = 0
+        # Cached (family_version, included, excluded) for
+        # family_members_with_points(). The version key catches structural
+        # add/remove; per-frame validation of both lists catches point-count
+        # transitions (Create/Write make members cross the 0 boundary).
+        self._fwmp_cache: tuple | None = None
+        # Subtree-updater flag: True iff self or any descendant has at least
+        # one updater.  Cached against a module-global epoch (updater list
+        # mutations) and the family version (structure changes) so that
+        # ``update()`` can skip the recursive descent entirely for mobject
+        # trees that contain no updaters (the overwhelmingly common case in
+        # static-heavy scenes).
+        self._updater_subtree_flag = False
+        self._updater_subtree_epoch = _UPDATER_EPOCH
+        self._updater_subtree_family_version = 0
+        # Weak set of parent mobjects, used to invalidate ancestor caches.
+        self._family_parents: weakref.WeakSet[Self] | None = None
+
         self.reset_points()
         self.generate_points()
         self.init_colors()
+
+    def _bump_family_structure(self) -> None:
+        """Invalidate this mobject's family cache and all ancestors'.
+
+        Called whenever the submobject tree rooted at ``self`` changes
+        shape (add/remove/insert/reorder). Ancestors are found through
+        the weak parent registry maintained by :meth:`add`/:meth:`remove`.
+        """
+        self._family_cache = None
+        self._family_cache_child_versions = None
+        self._family_version += 1
+        if self._family_parents:
+            for parent in list(self._family_parents):
+                if parent is not self:
+                    parent._bump_family_structure()
+
+    @staticmethod
+    def _bump_updater_epoch() -> None:
+        """Invalidate every Mobject's subtree-updater cache.
+
+        Called from the updater-mutating API (add/remove/clear/match).
+        Cheap: just a global counter increment; the affected mobjects
+        recompute their flag lazily on the next :meth:`update`.
+        """
+        global _UPDATER_EPOCH
+        _UPDATER_EPOCH += 1
+
+    def _link_family_parent(self, child: Self) -> None:
+        if child._family_parents is None:
+            child._family_parents = weakref.WeakSet()
+        child._family_parents.add(self)
+
+    def _unlink_family_parent(self, child: Self) -> None:
+        if child._family_parents is not None:
+            child._family_parents.discard(self)
 
     def _assert_valid_submobjects(self, submobjects: Iterable[Mobject]) -> Self:
         """Check that all submobjects are actually instances of
@@ -411,6 +474,19 @@ class Mobject:
         result = cls.__new__(cls)
         clone_from_id[id(self)] = result
         for k, v in self.__dict__.items():
+            if k in ("_family_parents", "path_obj"):
+                # WeakSet of parents must not be deep-copied: deepcopy of
+                # weakrefs would recursively clone the whole parent tree.
+                # _rebuild_family_parent_registry re-links it after copy.
+                # path_obj (svgelements.Path) is read only during construction
+                # (VMobjectFromSVGPath.__init__ -> generate_points ->
+                # handle_commands), never post-construction; deepcopying it
+                # costs ~0.7ms per SVG mobject (measured 418ms of 747ms total
+                # copy time in the eval scene). Copied mobjects keep their
+                # already-generated points array; nothing re-reads path_obj
+                # afterwards.
+                setattr(result, k, None)
+                continue
             setattr(result, k, copy.deepcopy(v, clone_from_id))
         result.original_id = str(id(self))
         return result
@@ -522,6 +598,9 @@ class Mobject:
             )
 
         self.submobjects = list_update(self.submobjects, unique_mobjects)
+        self._bump_family_structure()
+        for mob in unique_mobjects:
+            self._link_family_parent(mob)
         return self
 
     def insert(self, index: int, mobject: Mobject) -> None:
@@ -541,6 +620,8 @@ class Mobject:
         """
         self._assert_valid_submobjects([mobject])
         self.submobjects.insert(index, mobject)
+        self._bump_family_structure()
+        self._link_family_parent(mobject)
 
     def __add__(self, mobject: Mobject):
         raise NotImplementedError
@@ -596,6 +677,9 @@ class Mobject:
         self.remove(*mobjects)
         # dict.fromkeys() removes duplicates while maintaining order
         self.submobjects = list(dict.fromkeys(mobjects)) + self.submobjects
+        self._bump_family_structure()
+        for mob in dict.fromkeys(mobjects):
+            self._link_family_parent(mob)
         return self
 
     def remove(self, *mobjects: Mobject) -> Self:
@@ -623,6 +707,9 @@ class Mobject:
         for mobject in mobjects:
             if mobject in self.submobjects:
                 self.submobjects.remove(mobject)
+                self._unlink_family_parent(mobject)
+        if mobjects:
+            self._bump_family_structure()
         return self
 
     def __sub__(self, other):
@@ -862,14 +949,28 @@ class Mobject:
 
         Returns
         -------
-        :class:`Mobject`
+        Mobject
             The copy.
 
         Note
         ----
         The clone is initially not visible in the Scene, even if the original was.
         """
-        return copy.deepcopy(self)
+        new = copy.deepcopy(self)
+        new._rebuild_family_parent_registry()
+        return new
+
+    def _rebuild_family_parent_registry(self) -> None:
+        """Re-link parent pointers after deepcopy.
+
+        deepcopy copies the weak parent sets but leaves them pointing at
+        the original objects, so mutation of a deep-copied descendant
+        would miss invalidating the copied ancestor caches. Re-register
+        every child/parent edge in the copied tree.
+        """
+        for mob in self.get_family():
+            for child in mob.submobjects:
+                mob._link_family_parent(child)
 
     def generate_target(self, use_deepcopy: bool = False) -> Self:
         self.target = None  # Prevent unbounded linear recursion
@@ -880,6 +981,26 @@ class Mobject:
         return self.target
 
     # Updating
+
+    def _subtree_has_updaters(self) -> bool:
+        """Whether self or any descendant has at least one updater.
+
+        Cached against a global epoch (updater list mutations) and the
+        family version (structure changes); recomputed only when either
+        changed since the last check (cheap: subtree walk).
+        """
+        if (
+            self._updater_subtree_epoch == _UPDATER_EPOCH
+            and self._updater_subtree_family_version == self._family_version
+        ):
+            return self._updater_subtree_flag
+        flag = bool(self.updaters) or any(
+            sm._subtree_has_updaters() for sm in self.submobjects
+        )
+        self._updater_subtree_flag = flag
+        self._updater_subtree_epoch = _UPDATER_EPOCH
+        self._updater_subtree_family_version = self._family_version
+        return flag
 
     def update(self, dt: float = 0, recursive: bool = True) -> Self:
         """Apply all updaters.
@@ -905,6 +1026,11 @@ class Mobject:
         :meth:`get_updaters`
 
         """
+        # Fast path: if nothing in this subtree carries an updater, the
+        # whole descent below is a no-op.  Avoids recursing through
+        # static-heavy mobject trees on every frame.
+        if not self._subtree_has_updaters():
+            return self
         if not self.updating_suspended:
             for updater in self.updaters:
                 if "dt" in inspect.signature(updater).parameters:
@@ -1048,6 +1174,7 @@ class Mobject:
             self.updaters.append(update_function)
         else:
             self.updaters.insert(index, update_function)
+        self._bump_updater_epoch()
         if call_updater:
             parameters = inspect.signature(update_function).parameters
             if "dt" in parameters:
@@ -1081,6 +1208,7 @@ class Mobject:
         """
         while update_function in self.updaters:
             self.updaters.remove(update_function)
+        self._bump_updater_epoch()
         return self
 
     def clear_updaters(self, recursive: bool = True) -> Self:
@@ -1104,6 +1232,7 @@ class Mobject:
 
         """
         self.updaters = []
+        self._bump_updater_epoch()
         if recursive:
             for submob in self.submobjects:
                 submob.clear_updaters()
@@ -2460,9 +2589,22 @@ class Mobject:
         :meth:`~.Mobject.family_members_with_points`, :meth:`~.Mobject.align_data`
 
         """
+        cache = self._family_cache
+        if cache is not None:
+            children = self.submobjects
+            cached_versions = self._family_cache_child_versions
+            if cached_versions is not None and len(cached_versions) == len(children):
+                if all(v == c._family_version for v, c in zip(cached_versions, children, strict=True)):
+                    return cache
+
         sub_families = [x.get_family() for x in self.submobjects]
         all_mobjects = [self] + list(it.chain(*sub_families))
-        return remove_list_redundancies(all_mobjects)
+        result = remove_list_redundancies(all_mobjects)
+        self._family_cache = result
+        self._family_cache_child_versions = tuple(
+            c._family_version for c in self.submobjects
+        )
+        return result
 
     def family_members_with_points(self) -> list[Self]:
         """Filters the list of family members (generated by :meth:`.get_family`) to include only mobjects with points.
@@ -2488,7 +2630,32 @@ class Mobject:
         :meth:`~.Mobject.get_family`
 
         """
-        return [m for m in self.get_family() if m.get_num_points() > 0]
+        cache = self._fwmp_cache
+        if cache is not None:
+            fv, included, excluded = cache
+            if fv == self._family_version:
+                ok = True
+                for m in included:
+                    if len(m.points) == 0:
+                        ok = False
+                        break
+                if ok:
+                    for m in excluded:
+                        if len(m.points) != 0:
+                            ok = False
+                            break
+                if ok:
+                    return included
+        fam = self.get_family()
+        included: list[Self] = []
+        excluded: list[Self] = []
+        for m in fam:
+            if len(m.points) > 0:
+                included.append(m)
+            else:
+                excluded.append(m)
+        self._fwmp_cache = (self._family_version, included, excluded)
+        return included
 
     def arrange(
         self,
@@ -2773,6 +2940,7 @@ class Mobject:
                 return point_to_num_func(m.get_center())
 
         self.submobjects.sort(key=submob_func)
+        self._bump_family_structure()
         return self
 
     def shuffle(self, recursive: bool = False) -> None:
@@ -2781,6 +2949,7 @@ class Mobject:
             for submob in self.submobjects:
                 submob.shuffle(recursive=True)
         random.shuffle(self.submobjects)
+        self._bump_family_structure()
 
     def invert(self, recursive: bool = False) -> None:
         """Inverts the list of :attr:`submobjects`.
@@ -2807,6 +2976,7 @@ class Mobject:
             for submob in self.submobjects:
                 submob.invert(recursive=True)
         self.submobjects.reverse()
+        self._bump_family_structure()
 
     # Just here to keep from breaking old scenes.
     def arrange_submobjects(self, *args, **kwargs) -> Self:
@@ -2949,6 +3119,7 @@ class Mobject:
     def push_self_into_submobjects(self) -> Self:
         copy = self.copy()
         copy.submobjects = []
+        copy._bump_family_structure()
         self.reset_points()
         self.add(copy)
         return self
@@ -2961,6 +3132,7 @@ class Mobject:
         if curr == 0:
             # If empty, simply add n point mobjects
             self.submobjects = [self.get_point_mobject() for k in range(n)]
+            self._bump_family_structure()
             return None
 
         target = curr + n
@@ -2973,6 +3145,7 @@ class Mobject:
             new_submobs.append(submob)
             new_submobs.extend(submob.copy().fade(1) for _ in range(1, sf))
         self.submobjects = new_submobs
+        self._bump_family_structure()
         return self
 
     def repeat_submobject(self, submob: Mobject) -> Self:

@@ -193,6 +193,7 @@ class Animation:
 
         """
         self.starting_mobject = self.create_starting_mobject()
+        self._begin_interpolated = False
         if self.suspend_mobject_updating:
             # All calls to self.mobject's internal updaters
             # during the animation, either from this Animation
@@ -202,6 +203,10 @@ class Animation:
             # or any others among self.get_all_mobjects()
             self.mobject.suspend_updating()
         self.interpolate(0)
+        # play_internal's first frame (t=0) would recompute this exact
+        # state; record that begin() already did it so update_to_time can
+        # skip the duplicate interpolate(0).
+        self._begin_interpolated = True
 
     def finish(self) -> None:
         # TODO: begin and finish should require a scene as parameter.
@@ -332,6 +337,18 @@ class Animation:
             is completed. For example, alpha-values of 0, 0.5, and 1 correspond
             to the animation being completed 0%, 50%, and 100%, respectively.
         """
+        # r16: lag_ratio == 0 (the default) makes get_sub_alpha return the
+        # same value for every submobject (full_length==1, index*0.0==0.0,
+        # alpha-0.0==alpha, all IEEE-exact), so hoist the per-member math
+        # and rate_func call out of the loop — bit-identical output.
+        if self.lag_ratio == 0:
+            if self.reverse_rate_function:
+                sub_alpha = self.rate_func(1 - alpha)
+            else:
+                sub_alpha = self.rate_func(alpha)
+            for mobs in self.get_all_families_zipped():
+                self.interpolate_submobject(*mobs, sub_alpha)
+            return
         families = list(self.get_all_families_zipped())
         for i, mobs in enumerate(families):
             sub_alpha = self.get_sub_alpha(alpha, i, len(families))

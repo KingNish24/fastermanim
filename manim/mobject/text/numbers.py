@@ -6,6 +6,8 @@ __all__ = ["DecimalNumber", "Integer", "Variable"]
 
 from typing import Any, Self
 
+import copy
+
 import numpy as np
 
 from manim import config
@@ -18,6 +20,7 @@ from manim.constants import (
     UP,
     RendererType,
 )
+from manim.mobject.mobject import Mobject
 from manim.mobject.text.tex_mobject import MathTex, SingleStringMathTex, Tex
 from manim.mobject.text.text_mobject import Text
 from manim.mobject.types.vectorized_mobject import VMobject
@@ -25,6 +28,60 @@ from manim.mobject.value_tracker import ValueTracker
 from manim.type_aliases import Vector3DLike
 
 string_to_mob_map: dict[str, SingleStringMathTex] = {}
+
+
+def _fast_copy_mobject(m: Mobject, memo: dict[int, Any] | None = None) -> Mobject:
+    """Lean clone that replicates ``Mobject.__deepcopy__`` semantics.
+
+    ``Mobject.copy`` is a full ``copy.deepcopy``; for the cached MathTex/SVG
+    digit templates in :data:`string_to_mob_map` that is dominated by the
+    copy.py machinery (~1000 subcalls per mobject) even though the attribute
+    graph only contains ndarrays, lists, dicts, tuples and nested mobjects
+    (plus cheap immutable scalars/enums).  This fast path clones exactly the
+    same object graph with a fraction of the overhead.  ``_family_parents``
+    (WeakSet) is dropped like ``__deepcopy__`` does; ``original_id`` is set
+    so animation identity tracking behaves identically.
+
+    Attribute values that are not ndarray/list/dict/tuple/Mobject are shared
+    by reference (immutable scalars, enums, TexTemplate, Path, ManimColor).
+    The cached templates are never mutated by the copy path -- copies are
+    transformed via ``font_size``/``arrange``/``match_style`` which only
+    reassign or scale the (freshly copied) ndarray attributes.
+    """
+
+    if memo is None:
+        memo = {}
+    cls = type(m)
+    result = cls.__new__(cls)
+    memo[id(m)] = result
+    for k, v in m.__dict__.items():
+        if k == "_family_parents":
+            # WeakSet of parents must not be deep-copied (see __deepcopy__).
+            setattr(result, k, None)
+            continue
+        setattr(result, k, _fast_copy_value(v, memo))
+    result.original_id = str(id(m))
+    return result
+
+
+def _fast_copy_value(v: Any, memo: dict[int, Any]) -> Any:
+    t = type(v)
+    if isinstance(v, np.ndarray):
+        return v.copy()
+    if isinstance(v, Mobject):
+        r = memo.get(id(v))
+        if r is None:
+            r = _fast_copy_mobject(v, memo)
+        return r
+    if isinstance(v, list):
+        return [_fast_copy_value(x, memo) for x in v]
+    if isinstance(v, dict):
+        return {k: _fast_copy_value(x, memo) for k, x in v.items()}
+    if isinstance(v, tuple):
+        return tuple(_fast_copy_value(x, memo) for x in v)
+    # Immutable scalars, enums, TexTemplate, Path, ManimColor, PosixPath:
+    # shared by reference -- identical output, no deepcopy machinery.
+    return v
 
 
 class DecimalNumber(VMobject):
@@ -161,10 +218,37 @@ class DecimalNumber(VMobject):
 
     def _set_submobjects_from_number(self, number: float) -> None:
         self.number = number
-        self.submobjects = []
-
         num_string = self._get_num_string(number)
-        self.add(*(map(self._string_to_mob, num_string)))
+        prev_string = getattr(self, "_prev_num_string", None)
+        prev_digits = getattr(self, "_prev_digits", None)
+        if prev_string == num_string and prev_digits is not None:
+            # Identical digit layout: nothing to rebuild. The previous
+            # mobject graph already renders this exact string (reaching
+            # here with the same string happens when the value changed but
+            # rounds to the same display, or when an updater re-fires).
+            return self
+        self.submobjects = []
+        if prev_digits is not None and prev_string is not None:
+            # Reuse the previous digit mobject whenever the (position, glyph)
+            # pair is unchanged: counters only change the trailing digit(s),
+            # so this skips the fast-copy + family re-registration of the
+            # stable digits. Disposed mobjects are hidden by set_value's
+            # cairo hack (points[:] = 0) only if they leave the family.
+            subs = []
+            n = min(len(prev_digits), len(num_string))
+            for i, c in enumerate(num_string):
+                if i < n and prev_string[i] == c:
+                    subs.append(prev_digits[i])
+                else:
+                    subs.append(self._string_to_mob(c))
+            self.submobjects = subs
+            self._bump_family_structure()
+            for mob in subs:
+                self._link_family_parent(mob)
+        else:
+            self.add(*(map(self._string_to_mob, num_string)))
+        self._prev_num_string = num_string
+        self._prev_digits = list(self.submobjects[: len(num_string)])
 
         # Add non-numerical bits
         if self.show_ellipsis:
@@ -232,7 +316,8 @@ class DecimalNumber(VMobject):
 
         if string not in string_to_mob_map:
             string_to_mob_map[string] = mob_class(string, **kwargs)
-        mob = string_to_mob_map[string].copy()
+        mob = _fast_copy_mobject(string_to_mob_map[string])
+        mob._rebuild_family_parent_registry()
         mob.font_size = self._font_size
         return mob
 
@@ -287,6 +372,12 @@ class DecimalNumber(VMobject):
             The value that will overwrite the current number of the :class:`~.DecimalNumber`.
 
         """
+        # r17: when the requested number equals the current one, the display is
+        # already correct — skip the full digit rebuild (updaters call this
+        # with an unchanged value on most frames; byte-identical no-op).
+        if number == self.number:
+            return self
+
         # creates a new number mob via `set_submobjects_from_number`
         # then matches the properties (color, font_size, etc...)
         # of the previous mobject to the new one
@@ -302,15 +393,21 @@ class DecimalNumber(VMobject):
         self.font_size = old_font_size
         self.move_to(move_to_point, self.edge_to_fix)
         for sm1, sm2 in zip(self.submobjects, old_submobjects, strict=False):
-            sm1.match_style(sm2)
+            if sm1 is not sm2:
+                sm1.match_style(sm2)
 
         if config.renderer == RendererType.CAIRO:
+            # Dumb hack...due to how scene handles families
+            # of animated mobjects
+            # for compatibility with updaters to not leave first number in place while updating,
+            # not needed with opengl renderer
+            # Only the digit mobjects that are being disposed need hiding;
+            # reused ones (unchanged (position, glyph) pairs) stay in the
+            # new family and must keep their points.
+            new_family = self.get_family()
             for mob in old_family:
-                # Dumb hack...due to how scene handles families
-                # of animated mobjects
-                # for compatibility with updaters to not leave first number in place while updating,
-                # not needed with opengl renderer
-                mob.points[:] = 0
+                if mob not in new_family:
+                    mob.points[:] = 0
 
         self.init_colors()
         return self

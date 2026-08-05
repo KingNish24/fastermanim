@@ -250,6 +250,7 @@ class Code(VMobject):
 
         for line in self.code_lines:
             line.submobjects = [c for c in line if not isinstance(c, Dot)]
+            line._bump_family_structure()
         self.add(self.code_lines)
 
         if background_config is None:
