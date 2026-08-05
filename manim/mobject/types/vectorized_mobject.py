@@ -13,7 +13,7 @@ __all__ = [
 
 import itertools as it
 import sys
-from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -1270,7 +1270,7 @@ class VMobject(Mobject):
 
     def gen_cubic_bezier_tuples_from_points(
         self, points: CubicBezierPathLike
-    ) -> tuple[CubicBezierPointsLike, ...]:
+    ) -> Iterator[CubicBezierPointsLike]:
         """Returns the bezier tuples from an array of points.
 
         self.points is a list of the anchors and handles of the bezier curves of the mobject (ie [anchor1, handle1, handle2, anchor2, anchor3 ..])
@@ -1285,14 +1285,16 @@ class VMobject(Mobject):
 
         Returns
         -------
-        tuple
+        iterator
             Bezier control points.
         """
         nppcc = self.n_points_per_cubic_curve
+        points = np.asarray(points)
         remainder = len(points) % nppcc
         points = points[: len(points) - remainder]
         # Basically take every nppcc element.
-        return tuple(points[i : i + nppcc] for i in range(0, len(points), nppcc))
+        for curve in points.reshape(-1, nppcc, points.shape[1]):
+            yield curve[0], curve[1], curve[2], curve[3]
 
     def get_cubic_bezier_tuples(self) -> CubicBezierPoints_Array:
         return self.get_cubic_bezier_tuples_from_points(self.points)
@@ -1342,9 +1344,26 @@ class VMobject(Mobject):
     def gen_subpaths_from_points_2d(
         self, points: CubicBezierPath
     ) -> Iterable[CubicSpline]:
-        return self._gen_subpaths_from_points(
-            points,
-            lambda n: not self.consider_points_equals_2d(points[n - 1], points[n]),
+        points = np.asarray(points)
+        nppcc = self.n_points_per_cubic_curve
+        end_anchors = points[nppcc - 1 : len(points) - 1 : nppcc]
+        start_anchors = points[nppcc : len(points) : nppcc]
+        rtol = 1.0e-5
+        atol = self.tolerance_for_point_equality
+        split_mask = (
+            np.abs(end_anchors[:, 0] - start_anchors[:, 0])
+            > atol + rtol * np.abs(start_anchors[:, 0])
+        ) | (
+            np.abs(end_anchors[:, 1] - start_anchors[:, 1])
+            > atol + rtol * np.abs(start_anchors[:, 1])
+        )
+        split_points = np.concatenate(
+            ([0], (np.flatnonzero(split_mask) + 1) * nppcc, [len(points)])
+        )
+        return (
+            points[i1:i2]
+            for i1, i2 in zip(split_points[:-1], split_points[1:], strict=False)
+            if (i2 - i1) >= nppcc
         )
 
     def get_subpaths(self) -> list[CubicSpline]:

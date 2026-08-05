@@ -4,7 +4,9 @@ from __future__ import annotations
 
 __all__ = ["SceneFileWriter"]
 
+import os
 import shutil
+import subprocess
 from fractions import Fraction
 from pathlib import Path
 from queue import Queue
@@ -408,18 +410,30 @@ class SceneFileWriter:
 
     def encode_and_write_frame(self, frame: PixelArray, num_frames: int) -> None:
         """For internal use only: takes a given frame in ``np.ndarray`` format and
-        writes it to the stream
+        writes it to the ffmpeg stdin pipe
         """
+        np = _lazy_np()
+        frame_bytes = frame.tobytes()
         for _ in range(num_frames):
-            # Notes: precomputing reusing packets does not work!
-            # I.e., you cannot do `packets = encode(...)`
-            # and reuse it, as it seems that `mux(...)`
-            # consumes the packet.
-            # The same issue applies for `av_frame`,
-            # reusing it renders weird-looking frames.
-            av_frame = _lazy_av().VideoFrame.from_ndarray(frame, format="rgba")
-            for packet in self.video_stream.encode(av_frame):
-                self.video_container.mux(packet)
+            self._write_to_ffmpeg(frame_bytes)
+
+    def _write_to_ffmpeg(self, frame_bytes: bytes) -> None:
+        """Write frame bytes to ffmpeg stdin, handling partial writes."""
+        if self.ffmpeg_process is None or self.ffmpeg_process.stdin is None:
+            return
+        stdin = self.ffmpeg_process.stdin
+        written = 0
+        total_len = len(frame_bytes)
+        view = memoryview(frame_bytes)
+        while written < len(frame_bytes):
+            try:
+                n = stdin.write(view[written:])
+                if n == 0:
+                    break
+                written += n
+            except (BrokenPipeError, OSError):
+                # ffmpeg process died
+                break
 
     def write_frame(self, frame_or_renderer: PixelArray, num_frames: int = 1) -> None:
         """Used internally by Manim to write a frame to the FFMPEG input buffer.
@@ -505,7 +519,7 @@ class SceneFileWriter:
             if config.ultrafast:
                 return "ultrafast"
             if config.faster:
-                return "veryfast"
+                return "superfast"
         return None
 
     def open_video_stream(self, file_path: StrPath) -> None:
@@ -516,36 +530,53 @@ class SceneFileWriter:
 
         codec_name = "libx264"
         pix_fmt = "yuv420p"
-        av_options = {
-            "an": "1",  # ffmpeg: -an, no audio
-        }
 
         if config.movie_file_extension == ".webm":
             codec_name = "libvpx-vp9"
-            av_options["-auto-alt-ref"] = "1"
             if config.transparent:
-                pix_fmt = "yuva420p"
+                pix_fmt = "yuv420p"
 
         elif config.transparent:
             codec_name = "qtrle"
             pix_fmt = "argb"
 
         encoder_preset = self.get_encoder_preset(codec_name)
+
+        # Build ffmpeg command
+        ffmpeg_cmd = [
+            "ffmpeg",
+            "-y",
+            "-f", "rawvideo",
+            "-pix_fmt", "rgba",
+            "-s", f"{config.pixel_width}x{config.pixel_height}",
+            "-r", str(config.frame_rate),
+            "-i", "-",
+            "-c:v", codec_name,
+            "-pix_fmt", pix_fmt,
+            "-an",
+        ]
+
+        if config.movie_file_extension == ".webm":
+            # webm specific options already handled by codec/pix_fmt
+            pass
+        elif config.transparent:
+            # qtrle/argb already set
+            pass
+
+        encoder_preset = self.get_encoder_preset("libx264")
         if encoder_preset is not None:
-            av_options["preset"] = encoder_preset
+            ffmpeg_cmd.extend(["-preset", encoder_preset])
 
-        video_container = _lazy_av().open(file_path, mode="w")
-        stream = video_container.add_stream(
-            codec_name,
-            rate=fps,
-            options=av_options,
+        ffmpeg_cmd.extend(["-threads", "16"])
+        ffmpeg_cmd.append(str(file_path))
+
+        # Start ffmpeg process
+        self.ffmpeg_process = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
-        stream.pix_fmt = pix_fmt
-        stream.width = config.pixel_width
-        stream.height = config.pixel_height
-
-        self.video_container = video_container
-        self.video_stream = stream
 
         self.queue: Queue[tuple[int, PixelArray | None]] = Queue()
         self.writer_thread = Thread(target=self.listen_and_write, args=())
@@ -559,10 +590,13 @@ class SceneFileWriter:
         self.queue.put((-1, None))
         self.writer_thread.join()
 
-        for packet in self.video_stream.encode():
-            self.video_container.mux(packet)
+        # Close ffmpeg stdin and wait for process to finish
+        if self.ffmpeg_process is not None:
+            if self.ffmpeg_process.stdin is not None:
+                self.ffmpeg_process.stdin.close()
+            self.ffmpeg_process.wait()
+            self.ffmpeg_process = None
 
-        self.video_container.close()
         self._stream_open = False
         logger.info(
             "Movie file written directly in %(path)s",

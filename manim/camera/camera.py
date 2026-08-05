@@ -339,11 +339,7 @@ class Camera:
         """
         retval = np.array(pixel_array)
         if convert_from_floats:
-            retval = np.apply_along_axis(
-                lambda f: (f * self.rgb_max_val).astype(self.pixel_array_dtype),
-                2,
-                retval,
-            )
+            retval = (retval * self.rgb_max_val).astype(self.pixel_array_dtype)
         return retval
 
     def set_pixel_array(
@@ -725,13 +721,24 @@ class Camera:
 
         ctx.new_path()
         subpaths = vmobject.gen_subpaths_from_points_2d(points)
+        nppcc = vmobject.n_points_per_cubic_curve
         for subpath in subpaths:
-            quads = vmobject.gen_cubic_bezier_tuples_from_points(subpath)
+            # subpath is a contiguous row slice; length is always a multiple of
+            # nppcc (split points are nppcc multiples, vectorized_mobject.py L1360-L1362)
+            # -> reshape is a no-copy view, never throws
+            quads = subpath.reshape(-1, nppcc, points.shape[1])
             ctx.new_sub_path()
             start = subpath[0]
-            ctx.move_to(*start[:2])
-            for _p0, p1, p2, p3 in quads:
-                ctx.curve_to(*p1[:2], *p2[:2], *p3[:2])
+            ctx.move_to(start[0], start[1])
+            for quad in quads:
+                ctx.curve_to(
+                    quad[1, 0],
+                    quad[1, 1],
+                    quad[2, 0],
+                    quad[2, 1],
+                    quad[3, 0],
+                    quad[3, 1],
+                )
             if vmobject.consider_points_equals_2d(subpath[0], subpath[-1]):
                 ctx.close_path()
         return self
